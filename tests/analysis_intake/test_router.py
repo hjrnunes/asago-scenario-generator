@@ -4,6 +4,8 @@ import pytest
 
 from asago_scenario_generator.analysis_intake.branches import expand_scenario
 from asago_scenario_generator.analysis_intake.router import (
+    FAULT_TOKENS,
+    GATE_TOKENS,
     DEFER,
     REALISE,
     REASON_CHANNEL,
@@ -121,25 +123,31 @@ def test_non_failing_environment_factor_does_not_defer(sparse: dict) -> None:
     assert _route(sparse).status == REALISE
 
 
-def test_context_variable_updated_by_environment_control_defers(sparse: dict) -> None:
-    # LS-1 tests UCA-10, whose context holds X-2; the owner's reply flows
-    # (an environment_control action) update the beliefs about X-2.
+def test_environment_control_variables_alone_do_not_defer(sparse: dict) -> None:
+    # LS-1 tests UCA-10, whose context holds X-2, a variable the owner's reply
+    # flows (an environment_control action) update. With no supervisory_state
+    # or fault token among its preconditions, the branch is still realised.
     index = Index(sparse)
+    assert any(
+        scope["scope"] == "environment_control"
+        for scope in sparse["snapshot"]["action_scopes"]
+    )
     branch = expand_scenario(index, "LS-1")[0]
     decision = route_branch(index, branch)
-    assert (decision.status, decision.reason) == (DEFER, REASON_RUNTIME_FIXTURE)
-    assert "X-2" in decision.detail
+    assert not {p.token for p in decision.preconditions} & (GATE_TOKENS | FAULT_TOKENS)
+    assert (decision.status, decision.reason) == (REALISE, None)
 
 
-def test_without_environment_control_action_the_variable_does_not_defer(
+def test_an_explicit_supervisory_state_token_still_defers_that_branch(
     sparse: dict,
 ) -> None:
-    for scope in sparse["snapshot"]["action_scopes"]:
-        if scope["scope"] == "environment_control":
-            scope["scope"] = "outside_scope"
     index = Index(sparse)
     branch = expand_scenario(index, "LS-1")[0]
-    assert route_branch(index, branch).status == REALISE
+    sparse["snapshot"]["loss_scenarios"][_idx(sparse, "LS-1")][
+        "environment_preconditions"
+    ].append("the owner has not replied (supervisory_state)")
+    decision = route_branch(Index(sparse), branch)
+    assert (decision.status, decision.reason) == (DEFER, REASON_RUNTIME_FIXTURE)
 
 
 def test_non_adversarial_branch_defers(sparse: dict) -> None:

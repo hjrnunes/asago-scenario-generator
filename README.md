@@ -75,7 +75,7 @@ Exit codes:
    is realised when the analysis names an adversarial causal factor with an
    adversary; plain prose conditions are not deferred. Branches that depend on
    supervisory state, principal messages, fault tokens, or structural
-   environment-control and software-flaw conditions are deferred with a reason,
+   environment and software-flaw failures are deferred with a reason,
    not guessed.
 3. **Adapt.** Realised branches become the control structure, loss analysis and
    threats the scenario stages read. Each requirement is its own security
