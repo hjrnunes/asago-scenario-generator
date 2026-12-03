@@ -20,7 +20,6 @@ from asago_scenario_generator.stpa.observation_contract import (
 )
 from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,
-    ScenarioObligationConsideration,
     ScenarioGenerationContext,
 )
 from ..condition_family import ConditionFamily, family_prompt_view
@@ -128,10 +127,7 @@ def build_context_bdi_prompts(
             has_feedback_authority=any(
                 choice.authority_for_update is not None for choice in source_choices
             ),
-            has_mechanism_consideration=any(
-                item.kind == "mechanism"
-                for item in scenario_context.obligation_considerations
-            ),
+            attack_channel=_attack_channel_prompt_value(scenario_context),
         ),
         loader.render_prompt(
             "stage5_context_user.j2",
@@ -340,7 +336,6 @@ def _stage5_prompt_context(
         },
         "selected_control_path": _stage5_control_path(context),
         "unsafe_results": _stage5_unsafe_results(context),
-        "taxonomy_considerations": _stage5_taxonomy_considerations(context),
         "reachable_capabilities": _stage5_reachable_capabilities(context),
     }
 
@@ -414,32 +409,14 @@ def _stage5_unsafe_results(context: ScenarioGenerationContext) -> Mapping[str, o
     }
 
 
-def _stage5_taxonomy_considerations(
+def _attack_channel_prompt_value(
     context: ScenarioGenerationContext,
-) -> list[Mapping[str, object]]:
-    """Keep taxonomy meaning while removing its bookkeeping identities."""
-    return [
-        _stage5_taxonomy_consideration(item)
-        for item in context.obligation_considerations
-    ]
-
-
-def _stage5_taxonomy_consideration(
-    item: ScenarioObligationConsideration,
-) -> Mapping[str, object]:
-    """Name the pattern, the governance risk, or the mechanism; keep the rest."""
-    if item.kind == "governance":
-        name = {"risk_name": item.risk_name}
-    elif item.kind == "mechanism":
-        name = {"mechanism_name": item.mechanism_name}
-    else:
-        name = {"pattern_name": item.attack_pattern_name}
-    return {
-        **name,
-        "concern": item.concise_concern,
-        "review_outcome": item.disposition,
-        "review_reason": item.rationale,
-    }
+) -> Mapping[str, object] | None:
+    """Return the channel the analysis fixed, or None when it fixed none."""
+    fact = context.attack_channel
+    if fact is None:
+        return None
+    return fact.model_dump(mode="json")
 
 
 def _stage5_reachable_capabilities(

@@ -144,6 +144,16 @@ class ThreatSource(BaseModel):
     ica_id: str | None = None
 
 
+class DeclaredFact(BaseModel):
+    """A source-grounded fact the analysis states, carried to the handoff as is."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    statement: StrictStr
+    source: StrictStr
+    authority: StrictStr
+
+
 class ScenarioSpec(BaseModel):
     """A scenario specification produced by Stage 5."""
 
@@ -197,6 +207,18 @@ class ScenarioSpec(BaseModel):
     safe_observable_outcome: SafeObservableOutcome | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
+    )
+    # Declarative text the analysis states about the scenario's setting and
+    # its unverified assumptions. Prose only: never setup or executable steps.
+    # Omitted when empty so historical spec digests hold.
+    declared_preconditions: list[StrictStr] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    declared_assumptions: list[StrictStr] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    declared_facts: list[DeclaredFact] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
     # Stage 5's structured unsafe/safe discriminator and its code-owned
     # evaluation against the observed values.  Omitted when absent so

@@ -723,67 +723,6 @@ def test_a_circuit_break_keeps_each_routed_candidates_disposition(
     ]
 
 
-# --- the obligation accounting boundary --------------------------------------
-
-
-def test_an_obligation_whose_only_finding_is_routed_is_still_generation_failed(
-    tmp_path: Path,
-) -> None:
-    """Pin the current boundary: obligation accounting does not know the route.
-
-    A routed ICA writes no scenario, so an addressed obligation whose only
-    finding it is becomes ``generation_failed`` like any finding no scenario
-    carries. Changing that is a separate accounting decision.
-    """
-    from asago_scenario_generator.pipeline.scenario_realization import (
-        account_generation_failures,
-    )
-    from asago_scenario_generator.stpa.models.enriched_threat_set import (
-        StructuralThreat,
-    )
-    from tests.helpers.sp3_run import threat_set_of
-    from tests.stpa.sp1_helpers import MockLLMClient
-    from tests.test_obligation_generation_failure import _recorded_row, _with_rows
-
-    recorded = _recorded_row()
-    [ica_id] = recorded.ica_ids
-    [slot_id] = recorded.slot_ids
-    threat = StructuralThreat(
-        ica_slot_id=slot_id,
-        ica_id=ica_id,
-        ica_text="The reply is unsafe because the intent is unknown.",
-        hazardous_context="Context",
-        loss_scenario="Loss scenario",
-        related_hazards=["H-1"],
-        related_constraints=["SC-1"],
-    )
-    client = MockLLMClient()
-    result = run_sp3(
-        llm_client=client,
-        enriched_threat_set=threat_set_of([threat]),
-        control_structure=make_cs(),
-        loss_analysis=make_loss_analysis(),
-        run_dir=tmp_path,
-        condition_families=(
-            CandidateFamilyPlan(not_applicable=_disposition("the intent is unknown")),
-        ),
-    )
-
-    assert [o.status for o in result.candidate_outcomes] == [
-        SP3CandidateStatus.not_applicable
-    ]
-    assert _stage5_requests(client) == []
-    accounting = account_generation_failures(
-        _with_rows(recorded),
-        scenario_specs=result.scenario_specs,
-        functional_test_specs=result.functional_test_specs,
-    )
-    [row] = accounting.rows
-    assert row.disposition == "generation_failed"
-    assert row.stop_reason == "scenario_generation_failure"
-    assert row.ica_ids == (ica_id,)
-
-
 # --- the cited value must itself be a sole failed-intent predicate ----------
 
 

@@ -1197,6 +1197,15 @@ def _sourced_facts(
                     ),
                 )
             )
+    facts.extend(
+        HandoffFact(
+            statement=plain(item.statement),
+            source=item.source,
+            authority=item.authority,
+        )
+        for item in spec.declared_facts
+        if plain(item.statement)
+    )
     facts.append(
         HandoffFact(
             statement=(
@@ -1235,6 +1244,11 @@ def _assumptions_and_unknowns(
             "effect; the observation boundary is recorded by the consumer."
         ),
     ]
+    unknowns.extend(
+        plain(text)
+        for text in envelope.scenario_spec.declared_assumptions
+        if plain(text)
+    )
     if not environment_bound:
         unknowns.append(
             "No execution target profile was supplied, so the operation "
@@ -1434,7 +1448,14 @@ def spec_fields(spec: ScenarioSpec) -> dict[str, Any]:
     else:
         shape = spec.attack_shape or default_attack_shape(None)
         actor = _actor(spec)
-        preconditions = shape_preconditions(shape, spec.attacker_bdi.beliefs)
+        preconditions = list(
+            dict.fromkeys(
+                [
+                    *shape_preconditions(shape, spec.attacker_bdi.beliefs),
+                    *(plain(t) for t in spec.declared_preconditions if plain(t)),
+                ]
+            )
+        )
         procedure = procedure_steps(shape, spec.scenario_id)
     return {
         "uca": _uca(spec, context),

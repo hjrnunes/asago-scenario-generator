@@ -9,17 +9,6 @@ import typer
 import yaml
 
 
-def _resolve_use_case(value: str) -> str:
-    """If value starts with @, read from the referenced file; otherwise return as-is."""
-    if value.startswith("@"):
-        file_path = Path(value[1:])
-        if not file_path.exists():
-            typer.echo(f"Error: use-case file not found: {file_path}", err=True)
-            raise typer.Exit(code=1)
-        return file_path.read_text(encoding="utf-8").strip()
-    return value
-
-
 def _validate_file(path: Path, label: str) -> None:
     if not path.exists():
         typer.echo(f"Error: {label} not found: {path}", err=True)

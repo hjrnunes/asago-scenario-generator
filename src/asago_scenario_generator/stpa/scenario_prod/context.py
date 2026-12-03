@@ -29,7 +29,7 @@ from asago_scenario_generator.stpa.models.scenario_context import (
     ScenarioICAContext,
     ScenarioIdentity,
     ScenarioLoss,
-    ScenarioObligationConsideration,
+    AttackChannelFact,
     ScenarioSourcePin,
     semantic_digest,
 )
@@ -76,7 +76,7 @@ def build_scenario_generation_context(
     loss_analysis: LossAnalysis,
     *,
     scenario_id: str,
-    obligation_considerations: Sequence[ScenarioObligationConsideration] = (),
+    attack_channel: AttackChannelFact | None = None,
     reachable_capabilities: Sequence[ReachableCapability] = (),
 ) -> ScenarioGenerationContext:
     """Build one exact, fail-closed context for an accepted structural threat."""
@@ -111,7 +111,7 @@ def build_scenario_generation_context(
         "losses": losses,
         "hazards": hazards,
         "constraints": constraints,
-        "obligation_considerations": tuple(obligation_considerations),
+        "attack_channel": attack_channel,
         "reachable_capabilities": capability_records,
     }
     return ScenarioGenerationContext.create(**context_values)

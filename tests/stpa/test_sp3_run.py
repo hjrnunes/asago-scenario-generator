@@ -43,7 +43,6 @@ from unittest.mock import MagicMock
 from asago_scenario_generator.stpa.scenario_prod.target_observations import (
     TargetObservationSnapshot,
 )
-from asago_scenario_generator.pipeline.target_realization import TargetRealizationResult
 from tests.helpers.sp3_run import (
     _make_ets,
     _setup_mock_client,
@@ -53,8 +52,6 @@ from tests.helpers.sp3_run import (
 #: The calls.jsonl stages of one adversarial scenario's requests.
 RUN_STAGES = (
     "stage_5",
-    "stage5_belief",
-    "stage5_shape",
     "stage6_narrative",
     "stage6_gherkin",
 )
@@ -112,8 +109,8 @@ def test_execution_publication_needs_no_presentation_model_calls(tmp_path) -> No
         run_dir=tmp_path,
     )
     assert len(result.scenario_envelopes) == 1
-    # One Stage 5 request and one shape request.
-    assert len(stage5_and_shape_calls(client)) == 2
+    # One Stage 5 request; no belief or shape request.
+    assert len(stage5_and_shape_calls(client)) == 1
     assert result.stage_errors == []
     assert (tmp_path / "scenarios" / "SCN-001.yaml").is_file()
     envelope = result.scenario_envelopes[0]
@@ -202,7 +199,7 @@ class TestFullRun:
 
         context = result.scenario_specs[0].scenario_context
         assert context is not None
-        assert len(stage5_and_shape_calls(client)) == 2
+        assert len(stage5_and_shape_calls(client)) == 1
         stage5_prompt = client.calls[0].user_prompt
         assert context.context_digest not in stage5_prompt
         assert "source_pins" not in stage5_prompt
@@ -679,24 +676,3 @@ class TestTargetInputPins:
         error = self._run(tmp_path, target_observations=observations)
         assert str(error) == "target_observations requires execution_target_profile"
         observations.assert_integrity.assert_called_once_with()
-
-    def test_realization_must_be_a_realization_result(self, tmp_path):
-        error = self._run(tmp_path, target_realization=object())
-        assert str(error) == "target_realization must be a TargetRealizationResult"
-
-    def test_realization_requires_a_target_profile(self, tmp_path):
-        realization = self._pinned(TargetRealizationResult, "profile_digest", "0" * 64)
-        error = self._run(tmp_path, target_realization=realization)
-        assert str(error) == "target_realization requires execution_target_profile"
-        realization.assert_integrity.assert_called_once_with()
-
-    def test_realization_pin_must_match_the_target_profile(self, tmp_path):
-        realization = self._pinned(TargetRealizationResult, "profile_digest", "0" * 64)
-        error = self._run(
-            tmp_path,
-            execution_target_profile=_target_profile_fixture(),
-            target_realization=realization,
-        )
-        assert str(error) == (
-            "target_realization profile pin does not match target profile"
-        )

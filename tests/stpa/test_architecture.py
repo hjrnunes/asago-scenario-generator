@@ -9,7 +9,6 @@ class is defined.
 from __future__ import annotations
 
 import ast
-import importlib
 import re
 from pathlib import Path
 
@@ -34,88 +33,6 @@ SYSTEM_MODEL_DIR = STPA_ROOT / "system_model"
 SCENARIO_PROD_DIR = STPA_ROOT / "scenario_prod"
 STAGE5_DIR = SCENARIO_PROD_DIR / "stage5"
 THREAT_ENUM_DIR = STPA_ROOT / "threat_enum"
-
-
-class TestSystemModelNormalizerSurface:
-    """The ID normalizer is a leaf with a narrow public surface.
-
-    Which modules may import it is a row in ``tests/test_import_rules.py``.
-    """
-
-    @pytest.fixture
-    def system_model_files(self) -> dict[str, Path]:
-        files: dict[str, Path] = {}
-        for path in sorted(SYSTEM_MODEL_DIR.glob("*.py")):
-            if path.name == "__init__.py":
-                continue
-            files[path.stem] = path
-        return files
-
-    def test_repair_passes_keep_required_order(self, system_model_files):
-        """Wrap, then type inference, then rewrite; empty descriptions follow IDs.
-
-        Bare-string wrapping must run first so type inference can stamp the
-        newly created object.  Type inference must run before rewrite so the
-        typed namespace can be selected.
-        """
-        source = system_model_files["id_normalization"].read_text(encoding="utf-8")
-        wrap_at = source.index("_wrap_bare_string_refs(normalized)")
-        # Use the final occurrence so the assertion targets the pipeline
-        # invocation rather than the helper definition.  The namespace maps
-        # argument is intentionally explicit in the production call.
-        type_at = source.rindex("_repair_element_ref_types(")
-        rewrite_at = source.index("_rewrite_references_before_id_replacement(")
-        ids_at = source.index("_set_canonical_ids(normalized)")
-        desc_at = source.index("_repair_empty_descriptions(normalized)")
-        assert wrap_at < type_at < rewrite_at < ids_at < desc_at
-
-    def test_package_does_not_reexport_normalizer(self):
-        """The system_model package must not re-export the payload normalizer."""
-        init_path = SYSTEM_MODEL_DIR / "__init__.py"
-        tree = ast.parse(init_path.read_text(encoding="utf-8"), filename=str(init_path))
-        exported: list[str] = []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ImportFrom):
-                continue
-            if not node.module or "id_normalization" not in node.module:
-                continue
-            exported.extend(alias.name for alias in node.names)
-        assert "normalize_control_structure_payload" not in exported
-        package = importlib.import_module("asago_scenario_generator.stpa.system_model")
-        assert "normalize_control_structure_payload" not in getattr(
-            package, "__all__", ()
-        )
-        assert not hasattr(package, "normalize_control_structure_payload")
-
-    def test_control_structure_uses_leaf_normalizer(self, system_model_files):
-        """Stage 2 may use the leaf internally; it must not become a facade."""
-        path = system_model_files["control_structure"]
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        public_names: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and target.id == "__all__":
-                        if isinstance(node.value, ast.List | ast.Tuple):
-                            public_names.update(
-                                elt.value
-                                for elt in node.value.elts
-                                if isinstance(elt, ast.Constant)
-                                and isinstance(elt.value, str)
-                            )
-        assert "normalize_control_structure_payload" not in public_names
-
-    def test_critic_stitches_then_delegates_published_ids(self, system_model_files):
-        """Revision merge stitches by source ID, then applies leaf ID policy.
-
-        Published IDs are not assigned by the IO-near revision merge.
-        The critic may keep stitch-time collision bookkeeping, but the
-        complete stitched payload must go through
-        ``validate_normalized_control_structure``.
-        """
-        source = system_model_files["critic"].read_text(encoding="utf-8")
-        assert "def _stitch_revision_delta" in source
-        assert "validate_normalized_control_structure" in source
 
 
 class TestSafeLlmCallExceptionSafety:

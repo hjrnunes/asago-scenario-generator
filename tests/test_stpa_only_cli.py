@@ -50,20 +50,18 @@ def test_retired_execution_command_is_absent(command: str) -> None:
     assert "No such command" in result.output
 
 
-def test_generate_owns_the_obligation_aware_synthesis_inputs() -> None:
+def test_generate_takes_a_stpa_analysis_and_replay_options() -> None:
     result = runner.invoke(app, ["generate", "--help"])
 
     assert result.exit_code == 0
     for option in (
-        "--use-case",
-        "--risk-extraction",
-        "--qualification-facts",
+        "--analysis",
         "--output-dir",
-        "--sssom",
         "--target-profile",
-        "--loss-analysis",
+        "--target-observations",
         "--max-workers",
         "--replay-calls",
+        "--max-live-requests",
     ):
         assert option in result.stdout
 
@@ -71,6 +69,12 @@ def test_generate_owns_the_obligation_aware_synthesis_inputs() -> None:
 @pytest.mark.parametrize(
     "option",
     [
+        "--stpa-analysis",
+        "--use-case",
+        "--risk-extraction",
+        "--qualification-facts",
+        "--sssom",
+        "--loss-analysis",
         "--taxonomy-inputs",
         "--cross-taxonomy",
         "--capability-profile",

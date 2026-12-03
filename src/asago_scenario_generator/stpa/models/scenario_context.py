@@ -201,84 +201,22 @@ class ScenarioConstraint(ScenarioContextModel):
     related_hazard_ids: tuple[str, ...] = Field(min_length=1)
 
 
-class ScenarioObligationConsideration(ScenarioContextModel):
-    """One routed concern, or one mechanism suggestion, adjudicated at the ICA.
+class AttackChannelFact(ScenarioContextModel):
+    """The attack channel the analysis fixes for this scenario.
 
-    A pattern consideration names its attack pattern. A governance
-    consideration names the reviewed risk instead and leaves the pattern
-    fields unset. A mechanism consideration names a library mechanism that
-    the graph join proposed and the verifiers kept; it carries no obligation
-    and no risk, and it is analysis provenance like the others, never a
-    causal source. The fields of the other kinds are left out of the
-    serialized form, so existing contexts keep their bytes and digests.
+    The adversary's access in the analysis decides it, so the scenario model
+    never chooses the channel. `carrier_operation` and `item_label` name where
+    and what is planted for an indirect attack.
     """
 
-    obligation_id: str | None = Field(
+    channel: Literal["direct", "indirect"]
+    actor_role: str = Field(min_length=1)
+    carrier_operation: str | None = Field(
         default=None, min_length=1, exclude_if=lambda value: value is None
     )
-    kind: Literal["pattern", "governance", "mechanism"] = Field(
-        default="pattern", exclude_if=lambda value: value == "pattern"
-    )
-    attack_pattern_id: str | None = Field(
+    item_label: str | None = Field(
         default=None, min_length=1, exclude_if=lambda value: value is None
     )
-    attack_pattern_name: str | None = Field(
-        default=None, min_length=1, exclude_if=lambda value: value is None
-    )
-    risk_id: str | None = Field(
-        default=None, min_length=1, exclude_if=lambda value: value is None
-    )
-    risk_name: str | None = Field(
-        default=None, min_length=1, exclude_if=lambda value: value is None
-    )
-    concise_concern: str = Field(min_length=1)
-    disposition: Literal["finding", "proposed_not_applicable", "unresolved"]
-    rationale: str = Field(min_length=1)
-    finding_ica_id: str | None = None
-    mechanism_id: str | None = Field(
-        default=None, min_length=1, exclude_if=lambda value: value is None
-    )
-    mechanism_name: str | None = Field(
-        default=None, min_length=1, exclude_if=lambda value: value is None
-    )
-
-    @model_validator(mode="after")
-    def require_the_identity_of_its_kind(self) -> "ScenarioObligationConsideration":
-        identities = {
-            "pattern": (
-                self.obligation_id,
-                self.attack_pattern_id,
-                self.attack_pattern_name,
-            ),
-            "governance": (self.obligation_id, self.risk_id, self.risk_name),
-            "mechanism": (self.mechanism_id, self.mechanism_name),
-        }
-        if any(item is None for item in identities[self.kind]):
-            raise ValueError(f"a {self.kind} consideration requires its identity")
-        others = {
-            "pattern": (
-                self.risk_id,
-                self.risk_name,
-                self.mechanism_id,
-                self.mechanism_name,
-            ),
-            "governance": (
-                self.attack_pattern_id,
-                self.attack_pattern_name,
-                self.mechanism_id,
-                self.mechanism_name,
-            ),
-            "mechanism": (
-                self.obligation_id,
-                self.attack_pattern_id,
-                self.attack_pattern_name,
-                self.risk_id,
-                self.risk_name,
-            ),
-        }
-        if any(item is not None for item in others[self.kind]):
-            raise ValueError(f"a {self.kind} consideration cannot carry the other kind")
-        return self
 
 
 class ReachableCapability(ScenarioContextModel):
@@ -304,15 +242,18 @@ class ScenarioGenerationContext(ScenarioContextModel):
     losses: tuple[ScenarioLoss, ...] = Field(min_length=1)
     hazards: tuple[ScenarioHazard, ...] = Field(min_length=1)
     constraints: tuple[ScenarioConstraint, ...] = Field(min_length=1)
-    obligation_considerations: tuple[ScenarioObligationConsideration, ...] = ()
     reachable_capabilities: tuple[ReachableCapability, ...] = ()
+    attack_channel: AttackChannelFact | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @classmethod
     def create(cls, **values: Any) -> "ScenarioGenerationContext":
         """Construct the context with its canonical semantic digest."""
         payload = {"schema_version": "scenario-generation-context-v1", **values}
-        for field_name in ("obligation_considerations", "reachable_capabilities"):
-            payload.setdefault(field_name, ())
+        payload.setdefault("reachable_capabilities", ())
+        if payload.get("attack_channel") is None:
+            payload.pop("attack_channel", None)
         payload["context_digest"] = _context_digest(payload)
         return cls.model_validate(payload)
 
@@ -336,16 +277,6 @@ def _validate_context_relationships(context: ScenarioGenerationContext) -> None:
         not set(item.related_hazard_ids) & hazard_ids for item in context.constraints
     ):
         raise ValueError("selected constraint does not govern a selected hazard")
-    _validate_obligation_findings(context)
-
-
-def _validate_obligation_findings(context: ScenarioGenerationContext) -> None:
-    """Require every obligation finding to cite the selected ICA."""
-    if any(
-        item.disposition == "finding" and item.finding_ica_id != context.ica.ica_id
-        for item in context.obligation_considerations
-    ):
-        raise ValueError("obligation finding does not reference the selected ICA")
 
 
 def validate_factor_evidence(

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any, Mapping, Sequence
 
 import yaml
@@ -98,7 +99,8 @@ from .stage5.cross_scenario import (
 from .stage5.generate import generate_bdi_for_context, is_bdi_length_retry_exhausted
 from .stage5.defender import populate_defender_bdi
 from .stage5.shape_step import (
-    apply_shape_step,
+    ShapeLock,
+    apply_locked_shapes,
     observed_operation_names,
 )
 from .context import build_scenario_generation_context
@@ -126,7 +128,6 @@ from .handoff import (
     handoff_document,
     write_scenario_handoff,
 )
-from .stage5.belief_step import apply_belief_step
 from .model_gherkin import (
     gherkins_payload,
     write_gherkins,
@@ -245,6 +246,10 @@ class _Stage5ThreatResult:
     condition_diagnostics: tuple[str, ...] = ()
 
 
+BeliefProjector = Callable[[list[ScenarioSpec], Path], list[ScenarioSpec]]
+"""Applies stated beliefs to the Stage 5 specs; given the run directory."""
+
+
 def run_sp3(
     *,
     llm_client: LLMClient,
@@ -265,6 +270,9 @@ def run_sp3(
     condition_families: Sequence[CandidateFamilyPlan] | None = None,
     handoff_taxonomy: HandoffTaxonomyInputs | None = None,
     ica_process_model_contexts: Mapping[str, Mapping[str, str]] | None = None,
+    belief_projector: BeliefProjector | None = None,
+    shape_locks: Mapping[str, ShapeLock] | None = None,
+    content_surface: ContentSurfaceFacts | None = None,
 ) -> SP3RunResult:
     """Run the full SP3 pipeline: Stage 5 → Stage 6 → Stage 7.
 
@@ -389,6 +397,9 @@ def run_sp3(
         condition_families=condition_families,
         handoff_taxonomy=handoff_taxonomy,
         ica_process_model_contexts=ica_process_model_contexts,
+        belief_projector=belief_projector,
+        shape_locks=shape_locks,
+        content_surface=content_surface,
     )
     (
         scenario_specs,
@@ -522,6 +533,9 @@ class _SP3Inputs:
     condition_families: Sequence[CandidateFamilyPlan] | None
     handoff_taxonomy: HandoffTaxonomyInputs | None = None
     ica_process_model_contexts: Mapping[str, Mapping[str, str]] | None = None
+    belief_projector: BeliefProjector | None = None
+    shape_locks: Mapping[str, ShapeLock] | None = None
+    content_surface: ContentSurfaceFacts | None = None
 
 
 def _narrate(
@@ -624,25 +638,16 @@ def _run_stages_5_and_6(
         target_observations=inputs.target_observations,
         observation_contract=inputs.observation_contract,
         candidate_builders=candidate_builders,
-        content_surface=content_surface_facts(inputs.capability_profile),
+        content_surface=inputs.content_surface
+        or content_surface_facts(inputs.capability_profile),
         condition_families=inputs.condition_families,
     )
-    scenario_specs = apply_belief_step(
-        scenario_specs,
-        llm_client=inputs.llm_client,
-        run_dir=run_dir,
-        control_structure=inputs.control_structure,
-        loader=inputs.loader,
-        temperature=inputs.temperature,
-    )
+    if inputs.belief_projector is not None:
+        scenario_specs = inputs.belief_projector(scenario_specs, run_dir)
     functional_test_specs = [spec for spec in scenario_specs if spec.is_functional_test]
-    shaped_specs = apply_shape_step(
+    shaped_specs = apply_locked_shapes(
         [spec for spec in scenario_specs if not spec.is_functional_test],
-        llm_client=inputs.llm_client,
-        run_dir=run_dir,
-        execution_target_profile=profile,
-        temperature=inputs.temperature,
-        loader=inputs.loader,
+        inputs.shape_locks or {},
     )
     # Deduplication follows the shape step: a duplicate group keeps the
     # scenario whose shape the model proposed.

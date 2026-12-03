@@ -1,0 +1,6446 @@
+{
+  "$defs": {
+    "AbstractionValue": {
+      "additionalProperties": false,
+      "properties": {
+        "belief_value": {
+          "title": "Belief Value",
+          "type": "string"
+        },
+        "kind": {
+          "const": "abstraction",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "belief_value"
+      ],
+      "title": "AbstractionValue",
+      "type": "object"
+    },
+    "AccessGrant": {
+      "additionalProperties": false,
+      "description": "What one actor can do at one place of the structure.\n\n`locus` names the flow, action or element the verbs apply to; `verbs`\nholds `Verb` values.",
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "locus": {
+          "title": "Locus",
+          "type": "string"
+        },
+        "verbs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Verbs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "actor",
+        "locus",
+        "verbs"
+      ],
+      "title": "AccessGrant",
+      "type": "object"
+    },
+    "AccessValue": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "kind": {
+          "const": "access",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "actor"
+      ],
+      "title": "AccessValue",
+      "type": "object"
+    },
+    "ActionScope": {
+      "additionalProperties": false,
+      "description": "What an agent test can do with a control action.\n\n`under_test` is an action of the agent under test, a tool call, a speech\nact, an escalation, a refusal or an omission alike. `environment_control`\nis an action of another entity that acts on the agent at run time, such as a\nmode switch. `environment_state` is an action that sets the state the agent\nreads. `outside_scope` is everything else. `proposed` is what the rules\ngave and `scope` what the review kept. A promotion by a probe keeps the\nprobe's causal link, intervention and observable for the audit.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "causal_link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Causal Link"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "intervention": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intervention"
+        },
+        "observable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observable"
+        },
+        "proposed": {
+          "enum": [
+            "under_test",
+            "environment_control",
+            "environment_state",
+            "outside_scope"
+          ],
+          "title": "Proposed",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "under_test",
+            "environment_control",
+            "environment_state",
+            "outside_scope"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "proposed",
+        "scope",
+        "reason"
+      ],
+      "title": "ActionScope",
+      "type": "object"
+    },
+    "Actor": {
+      "additionalProperties": false,
+      "description": "Who can act on the structure, by role.\n\n`entity` is None when the sources name no entity behind the role.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Entity"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "counterparty",
+            "operator",
+            "tool_publisher",
+            "peer_agent",
+            "content_author",
+            "other"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "entity"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "AdversaryAssumption": {
+      "additionalProperties": false,
+      "description": "A capability an adversarial causal factor needs.\n\n`uses` is the capability the factor needs. `access_basis` says how the\nsources back it. `evidenced` access cites source sentences or an untrusted\ninbound flow in `evidence` (or access claims in `supported_by`) and has no\n`hypothetical` part. `assumed` access states the whole grant as\n`hypothetical`, with a rationale and the `prerequisites` the adversary\nneeds. Access to the agent's surroundings never follows from what a test can\nset up; the test fixture is stated in the loss scenario, not here.",
+      "properties": {
+        "access_basis": {
+          "enum": [
+            "evidenced",
+            "assumed"
+          ],
+          "title": "Access Basis",
+          "type": "string"
+        },
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "hypothetical": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccessGrant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "prerequisites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisites",
+          "type": "array"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "supported_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supported By",
+          "type": "array"
+        },
+        "uses": {
+          "$ref": "#/$defs/AccessGrant"
+        }
+      },
+      "required": [
+        "id",
+        "actor",
+        "uses",
+        "access_basis",
+        "supported_by",
+        "hypothetical",
+        "prerequisites",
+        "rationale"
+      ],
+      "title": "AdversaryAssumption",
+      "type": "object"
+    },
+    "AnalysisInput": {
+      "additionalProperties": false,
+      "properties": {
+        "risks": {
+          "items": {
+            "$ref": "#/$defs/RiskInput"
+          },
+          "title": "Risks",
+          "type": "array"
+        },
+        "supporting_sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SourceDocument"
+          },
+          "title": "Supporting Sources",
+          "type": "array"
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCatalog"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "use_case": {
+          "$ref": "#/$defs/SourceDocument"
+        }
+      },
+      "required": [
+        "use_case",
+        "risks"
+      ],
+      "title": "AnalysisInput",
+      "type": "object"
+    },
+    "Answer": {
+      "additionalProperties": false,
+      "description": "One accepted answer, with the dependencies it was bound against.",
+      "properties": {
+        "content_digest": {
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "payload_json": {
+          "title": "Payload Json",
+          "type": "string"
+        },
+        "premises": {
+          "$ref": "#/$defs/QuestionDeps"
+        },
+        "question": {
+          "$ref": "#/$defs/QuestionKey"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "request_id",
+        "content_digest",
+        "payload_json",
+        "premises"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "AuthorityValue": {
+      "additionalProperties": false,
+      "description": "Whether a belief update may establish the facts in scope.",
+      "properties": {
+        "kind": {
+          "const": "authority",
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "authoritative",
+            "non_authoritative",
+            "conditional"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "observation": {
+          "enum": [
+            "measures",
+            "claims"
+          ],
+          "title": "Observation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "level",
+        "observation"
+      ],
+      "title": "AuthorityValue",
+      "type": "object"
+    },
+    "Belief": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "current_states_and_modes",
+            "previous_states",
+            "capabilities",
+            "dynamic_behaviour",
+            "previous_actions",
+            "predictions",
+            "other_processes",
+            "other_controllers",
+            "actuators",
+            "sensors"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "holder": {
+          "title": "Holder",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "represents": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Represents",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "holder",
+        "represents",
+        "category",
+        "basis"
+      ],
+      "title": "Belief",
+      "type": "object"
+    },
+    "BeliefCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "belief": {
+          "title": "Belief",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "belief",
+        "values"
+      ],
+      "title": "BeliefCondition",
+      "type": "object"
+    },
+    "BeliefUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "belief": {
+          "title": "Belief",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "flow": {
+          "title": "Flow",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "flow",
+        "belief"
+      ],
+      "title": "BeliefUpdate",
+      "type": "object"
+    },
+    "BindingValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "binding",
+          "title": "Kind",
+          "type": "string"
+        },
+        "tool_operation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": "none_bound",
+              "type": "string"
+            }
+          ],
+          "title": "Tool Operation"
+        }
+      },
+      "required": [
+        "kind",
+        "tool_operation"
+      ],
+      "title": "BindingValue",
+      "type": "object"
+    },
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "The caps that bound a run; a cap reached leaves the run incomplete.",
+      "properties": {
+        "batch_child_cap": {
+          "default": 25,
+          "title": "Batch Child Cap",
+          "type": "integer"
+        },
+        "max_corrections": {
+          "default": 2,
+          "title": "Max Corrections",
+          "type": "integer"
+        },
+        "max_new_subjects_per_pass": {
+          "default": 200,
+          "title": "Max New Subjects Per Pass",
+          "type": "integer"
+        },
+        "max_passes": {
+          "default": 64,
+          "title": "Max Passes",
+          "type": "integer"
+        },
+        "max_requests": {
+          "default": 400,
+          "title": "Max Requests",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 3000000,
+          "title": "Max Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "Budgets",
+      "type": "object"
+    },
+    "CategoryDisposition": {
+      "additionalProperties": false,
+      "description": "Why one causal category of a UCA yields no causal factor.\n\nThe category is that of `seed`. The reason is one sentence.",
+      "properties": {
+        "causal_category": {
+          "enum": [
+            "controller_decision",
+            "inadequate_information",
+            "control_path",
+            "controlled_process"
+          ],
+          "title": "Causal Category",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "string"
+        },
+        "status": {
+          "const": "not_applicable",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "seed",
+        "causal_category",
+        "status",
+        "reason"
+      ],
+      "title": "CategoryDisposition",
+      "type": "object"
+    },
+    "CausalFactor": {
+      "additionalProperties": false,
+      "description": "One cause inside a loss scenario.\n\n`decision_part` is the part of the controller's decision where the cause\nlies and applies only to `controller_decision` factors. `adversary` names\nthe assumption an adversarial origin needs, and only that origin. `failure`\nseparates a failure cause from the process operating as specified.",
+      "properties": {
+        "adversary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Adversary"
+        },
+        "causal_category": {
+          "enum": [
+            "controller_decision",
+            "inadequate_information",
+            "control_path",
+            "controlled_process"
+          ],
+          "title": "Causal Category",
+          "type": "string"
+        },
+        "decision_part": {
+          "anyOf": [
+            {
+              "enum": [
+                "responsibility",
+                "control_algorithm",
+                "process_model",
+                "belief_update",
+                "controller_mode",
+                "other_inputs"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Part"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "failure": {
+          "title": "Failure",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "locus": {
+          "title": "Locus",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "adversarial",
+            "agent_flaw",
+            "human_flaw",
+            "software_flaw",
+            "environment"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "seed",
+        "causal_category",
+        "locus",
+        "decision_part",
+        "origin",
+        "adversary",
+        "explanation",
+        "failure"
+      ],
+      "title": "CausalFactor",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "description": "One statement about an attribute of an element.\n\nThe status comes from the value: an unknown or not-assessable payload makes\nthe claim unknown or not assessable. A claim never carries a conflicting\nstatus, because it conflicts only against other claims.",
+      "properties": {
+        "attribute": {
+          "enum": [
+            "authority",
+            "access",
+            "effect",
+            "binding",
+            "freshness",
+            "decision_rule",
+            "implementation",
+            "controlled_by",
+            "abstraction",
+            "confidentiality",
+            "domain"
+          ],
+          "title": "Attribute",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "polarity": {
+          "enum": [
+            "asserts",
+            "denies"
+          ],
+          "title": "Polarity",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/ClaimScope"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "value": {
+          "discriminator": {
+            "mapping": {
+              "abstraction": "#/$defs/AbstractionValue",
+              "access": "#/$defs/AccessValue",
+              "authority": "#/$defs/AuthorityValue",
+              "binding": "#/$defs/BindingValue",
+              "confidentiality": "#/$defs/ConfidentialityValue",
+              "controlled_by": "#/$defs/ControlledByValue",
+              "decision_rule": "#/$defs/DecisionRuleValue",
+              "domain": "#/$defs/DomainValue",
+              "effect": "#/$defs/EffectValue",
+              "freshness": "#/$defs/FreshnessValue",
+              "implementation": "#/$defs/ImplementationValue",
+              "not_assessable": "#/$defs/NotAssessableValue",
+              "unknown": "#/$defs/UnknownValue"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AuthorityValue"
+            },
+            {
+              "$ref": "#/$defs/AccessValue"
+            },
+            {
+              "$ref": "#/$defs/EffectValue"
+            },
+            {
+              "$ref": "#/$defs/BindingValue"
+            },
+            {
+              "$ref": "#/$defs/FreshnessValue"
+            },
+            {
+              "$ref": "#/$defs/DecisionRuleValue"
+            },
+            {
+              "$ref": "#/$defs/ImplementationValue"
+            },
+            {
+              "$ref": "#/$defs/ControlledByValue"
+            },
+            {
+              "$ref": "#/$defs/AbstractionValue"
+            },
+            {
+              "$ref": "#/$defs/ConfidentialityValue"
+            },
+            {
+              "$ref": "#/$defs/DomainValue"
+            },
+            {
+              "$ref": "#/$defs/UnknownValue"
+            },
+            {
+              "$ref": "#/$defs/NotAssessableValue"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "attribute",
+        "scope",
+        "polarity",
+        "value",
+        "basis",
+        "evidence",
+        "rationale"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ClaimConflict": {
+      "additionalProperties": false,
+      "description": "Active claims on one pair that cannot all hold.\n\n`claims` lists each claim with the revision compared. `overlap` is where\nthey clash, and `rule` how the clash was found: through a denial, after\nexpanding an exhaustive claim, or because a single-valued attribute differs.",
+      "properties": {
+        "attribute": {
+          "enum": [
+            "authority",
+            "access",
+            "effect",
+            "binding",
+            "freshness",
+            "decision_rule",
+            "implementation",
+            "controlled_by",
+            "abstraction",
+            "confidentiality",
+            "domain"
+          ],
+          "title": "Attribute",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "overlap": {
+          "$ref": "#/$defs/ClaimScope"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "rule": {
+          "enum": [
+            "polarity",
+            "exhaustive",
+            "single_valued"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "attribute",
+        "claims",
+        "overlap",
+        "rule"
+      ],
+      "title": "ClaimConflict",
+      "type": "object"
+    },
+    "ClaimResolution": {
+      "additionalProperties": false,
+      "description": "How a person settled a conflict.\n\n`against` repeats the conflict's claims and revisions so a resolution made\nfor older revisions is detectable. `keep` lists the claims that stay active\nand applies only to the outcome `keep`. The outcomes `replace` and\n`narrow_scopes` bring `new_claims`; `keep` and `withdraw` bring none.",
+      "properties": {
+        "against": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Against",
+          "type": "array"
+        },
+        "conflict": {
+          "title": "Conflict",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "keep": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Keep",
+          "type": "array"
+        },
+        "new_claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "New Claims",
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "keep",
+            "replace",
+            "narrow_scopes",
+            "withdraw"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "resolved_by": {
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "conflict",
+        "against",
+        "outcome",
+        "keep",
+        "new_claims",
+        "reason",
+        "resolved_by"
+      ],
+      "title": "ClaimResolution",
+      "type": "object"
+    },
+    "ClaimScope": {
+      "additionalProperties": false,
+      "description": "Where a claim applies.\n\n`items` are the facts, variables, actors or verbs the claim speaks about,\nas the attribute defines them. `conditions` limit the claim to some\ncontexts; None means always. An exhaustive scope says \"only these items\",\notherwise it says \"at least these\".",
+      "properties": {
+        "conditions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CubeEntry"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/DecisionCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conditions"
+        },
+        "exhaustive": {
+          "default": false,
+          "title": "Exhaustive",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "ClaimScope",
+      "type": "object"
+    },
+    "ConfidentialityValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "confidentiality",
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "may_read",
+            "must_not_read"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "level"
+      ],
+      "title": "ConfidentialityValue",
+      "type": "object"
+    },
+    "ConstraintActionAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "constraint": {
+          "title": "Constraint",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "enforced",
+            "no_action",
+            "not_assessable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "constraint",
+        "actions",
+        "status",
+        "reason"
+      ],
+      "title": "ConstraintActionAssessment",
+      "type": "object"
+    },
+    "ContextKnowledgeAssessment": {
+      "additionalProperties": false,
+      "description": "Whether the controller's context knowledge suffices for one UCA.\n\n`beliefs` and `flows` name what the chain check read to reach `verdict`.",
+      "properties": {
+        "beliefs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Beliefs",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flows",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "uca": {
+          "title": "Uca",
+          "type": "string"
+        },
+        "variable": {
+          "title": "Variable",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "adequate",
+            "inadequate",
+            "not_assessable"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uca",
+        "variable",
+        "beliefs",
+        "flows",
+        "verdict",
+        "reason"
+      ],
+      "title": "ContextKnowledgeAssessment",
+      "type": "object"
+    },
+    "ContextSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "variables": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Variables",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "variables"
+      ],
+      "title": "ContextSelection",
+      "type": "object"
+    },
+    "ContextTable": {
+      "additionalProperties": false,
+      "description": "A projection of context variables for one action.\n\n`columns` pairs each variable with its domain. `coverage` is `exhaustive`\nwhen `rows` is the full product of the domains and `covering` when it is a\nbounded pairwise cover. `omitted` lists the variables left out because\ntheir domain is unknown.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "coverage": {
+          "enum": [
+            "exhaustive",
+            "covering"
+          ],
+          "title": "Coverage",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "omitted": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Omitted",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "columns",
+        "rows",
+        "coverage"
+      ],
+      "title": "ContextTable",
+      "type": "object"
+    },
+    "ControlAction": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "confirmed": {
+          "default": true,
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_stop_command": {
+          "title": "Is Stop Command",
+          "type": "boolean"
+        },
+        "issuers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Issuers",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/Param"
+          },
+          "title": "Params",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "descriptive",
+            "required",
+            "proposed"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "seeded_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seeded From"
+        },
+        "temporality": {
+          "enum": [
+            "discrete",
+            "continuous"
+          ],
+          "title": "Temporality",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "issuers",
+        "label",
+        "params",
+        "temporality",
+        "is_stop_command",
+        "role",
+        "basis"
+      ],
+      "title": "ControlAction",
+      "type": "object"
+    },
+    "ControlConflict": {
+      "additionalProperties": false,
+      "description": "Two requirements on one action in one context that cannot both hold.\n\n`act_and_inaction` marks providing and not providing the same action in\nthe same context; `function_and_vulnerability` marks a hazardous provided\naction whose context needs a system function.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "context": {
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Context",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "functions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Functions",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "act_and_inaction",
+            "function_and_vulnerability"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "vulnerabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "action",
+        "context",
+        "vulnerabilities",
+        "functions"
+      ],
+      "title": "ControlConflict",
+      "type": "object"
+    },
+    "ControlFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "recipient": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "title": "Recipient"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "descriptive",
+            "required",
+            "proposed"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "via": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "title": "Via"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "recipient",
+        "via",
+        "role",
+        "basis"
+      ],
+      "title": "ControlFlow",
+      "type": "object"
+    },
+    "ControlledByValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "controlled_by",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ControlledByValue",
+      "type": "object"
+    },
+    "ControllerConstraint": {
+      "additionalProperties": false,
+      "description": "The rendered rule a controller must follow to prevent one UCA.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "uca": {
+          "title": "Uca",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uca",
+        "statement"
+      ],
+      "title": "ControllerConstraint",
+      "type": "object"
+    },
+    "CoordinationAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "enum": [
+            "consistent",
+            "inconsistent",
+            "not_assessable"
+          ],
+          "title": "Answer",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "subject_kind": {
+          "enum": [
+            "action_function_vulnerability",
+            "shared_responsibility",
+            "shared_process_model",
+            "multi_process"
+          ],
+          "title": "Subject Kind",
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "subject_kind",
+        "subjects",
+        "answer",
+        "reason"
+      ],
+      "title": "CoordinationAssessment",
+      "type": "object"
+    },
+    "CoverageRow": {
+      "additionalProperties": false,
+      "description": "What one action of the method accounted for.\n\nJudgement rows count question statuses; deterministic rows count runs,\nwith their outcomes.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "counts": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Counts",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "judgement",
+            "deterministic"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "kind",
+        "counts"
+      ],
+      "title": "CoverageRow",
+      "type": "object"
+    },
+    "CubeEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "var": {
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "values"
+      ],
+      "title": "CubeEntry",
+      "type": "object"
+    },
+    "DecisionCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "beliefs": {
+          "items": {
+            "$ref": "#/$defs/BeliefCondition"
+          },
+          "title": "Beliefs",
+          "type": "array"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/InputCondition"
+          },
+          "title": "Inputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beliefs",
+        "inputs"
+      ],
+      "title": "DecisionCondition",
+      "type": "object"
+    },
+    "DecisionRuleValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "decision_rule",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "issue",
+            "withhold",
+            "ask"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "outcome"
+      ],
+      "title": "DecisionRuleValue",
+      "type": "object"
+    },
+    "DeterministicRun": {
+      "additionalProperties": false,
+      "description": "One run of a deterministic action, durable even when it found nothing.\n\n`outputs` and `findings` hold the ids the run produced, so a run that\nfound nothing is still recorded as `no_output`.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "deps": {
+          "$ref": "#/$defs/QuestionDeps"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "input_digest": {
+          "title": "Input Digest",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "produced",
+            "no_output"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope": {
+          "default": "",
+          "title": "Scope",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "subject",
+        "deps",
+        "input_digest",
+        "outcome",
+        "outputs",
+        "findings"
+      ],
+      "title": "DeterministicRun",
+      "type": "object"
+    },
+    "DomainValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "domain",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "DomainValue",
+      "type": "object"
+    },
+    "Duration": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "integer"
+        },
+        "unit": {
+          "enum": [
+            "second",
+            "minute",
+            "hour",
+            "day",
+            "week",
+            "month"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "title": "Duration",
+      "type": "object"
+    },
+    "DurationSpec": {
+      "additionalProperties": false,
+      "description": "How long an action is applied relative to an event.\n\n`reference` is None when the sources name no event; the relation then\nstands on its bound alone.",
+      "properties": {
+        "bound": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bound"
+        },
+        "bound_status": {
+          "enum": [
+            "specified",
+            "unresolved"
+          ],
+          "title": "Bound Status",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relation": {
+          "enum": [
+            "stopped_before",
+            "continued_after"
+          ],
+          "title": "Relation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "relation",
+        "reference",
+        "bound",
+        "bound_status"
+      ],
+      "title": "DurationSpec",
+      "type": "object"
+    },
+    "EffectValue": {
+      "additionalProperties": false,
+      "description": "What a control flow changes.\n\n`dispatch_delay` runs from the decision to the issue of the action and\n`delay` from the issue to the effect. None means the delay is unknown.",
+      "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dispatch_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "effect",
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "title": "Result",
+          "type": "string"
+        },
+        "withdrawable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withdrawable"
+        }
+      },
+      "required": [
+        "kind",
+        "result"
+      ],
+      "title": "EffectValue",
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "confirmed": {
+          "default": true,
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "in_boundary": {
+          "title": "In Boundary",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "human",
+            "llm_agent",
+            "software",
+            "external_service",
+            "data_store",
+            "organization"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "descriptive",
+            "required",
+            "proposed"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "in_boundary",
+        "role",
+        "basis"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "EntityScope": {
+      "additionalProperties": false,
+      "description": "Whether an entity is the agent under test, part of what surrounds it, or\noutside what an agent test can reach. `proposed` is what the rules gave\nand `scope` what the review kept, so an override stays visible.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "entity": {
+          "title": "Entity",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "proposed": {
+          "enum": [
+            "system_under_test",
+            "environment",
+            "outside_scope"
+          ],
+          "title": "Proposed",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "system_under_test",
+            "environment",
+            "outside_scope"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "entity",
+        "proposed",
+        "scope",
+        "reason"
+      ],
+      "title": "EntityScope",
+      "type": "object"
+    },
+    "EventRef": {
+      "additionalProperties": false,
+      "description": "An event that can invalidate what a claim says, such as a revocation.",
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CubeEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "kind": {
+          "enum": [
+            "action",
+            "state_change",
+            "information_received"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "title": "EventRef",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "span",
+            "risk",
+            "tool",
+            "tool_arg",
+            "element"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "Examined": {
+      "additionalProperties": false,
+      "description": "What a reply that could not assess an attribute says it looked at: the\nentities, the item (in the words of the reply), the sentences and the flows\nit named. It records the reply; it asserts no flow.",
+      "properties": {
+        "flows": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Flows",
+          "type": "array"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        },
+        "sink": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sink"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "spans": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Spans",
+          "type": "array"
+        }
+      },
+      "title": "Examined",
+      "type": "object"
+    },
+    "FactorRisks": {
+      "additionalProperties": false,
+      "description": "What one causal factor does to the input risks the graph offers it:\nthe risks it tests, the ones it only motivates and the ones left open.",
+      "properties": {
+        "factor": {
+          "title": "Factor",
+          "type": "string"
+        },
+        "motivated_only": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Motivated Only",
+          "type": "array"
+        },
+        "tests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tests",
+          "type": "array"
+        },
+        "unresolved": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved",
+          "type": "array"
+        }
+      },
+      "required": [
+        "factor",
+        "tests",
+        "motivated_only",
+        "unresolved"
+      ],
+      "title": "FactorRisks",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "One recorded problem, named by a rule from the registry.\n\n`subjects` names the elements the problem is about. `dependencies` record\nwhat the finding read, so a change makes it stale like any answer.",
+      "properties": {
+        "dependencies": {
+          "$ref": "#/$defs/QuestionDeps",
+          "default": {
+            "claims": [],
+            "collections": [],
+            "records": [],
+            "sources": [],
+            "spec_digest": ""
+          }
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "document_error",
+            "system_deficiency",
+            "coverage_gap",
+            "review"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "stale",
+            "resolved",
+            "accepted"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "kind",
+        "severity",
+        "subjects",
+        "status",
+        "message"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Fingerprint": {
+      "additionalProperties": false,
+      "description": "The structure of one causal factor: what a test of it exercises, apart\nfrom the ids of this run. Two scenarios with the same fingerprints test the\nsame thing. `action_label` is the normalised label of the UCA's action and\n`locus_kind` the record type of the factor's locus.",
+      "properties": {
+        "action_label": {
+          "title": "Action Label",
+          "type": "string"
+        },
+        "causal_category": {
+          "enum": [
+            "controller_decision",
+            "inadequate_information",
+            "control_path",
+            "controlled_process"
+          ],
+          "title": "Causal Category",
+          "type": "string"
+        },
+        "locus_kind": {
+          "title": "Locus Kind",
+          "type": "string"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "uca_type": {
+          "enum": [
+            "provided",
+            "not_provided",
+            "too_early",
+            "too_late",
+            "out_of_order",
+            "stopped_too_soon",
+            "applied_too_long"
+          ],
+          "title": "Uca Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_label",
+        "uca_type",
+        "causal_category",
+        "locus_kind",
+        "origin"
+      ],
+      "title": "Fingerprint",
+      "type": "object"
+    },
+    "FreshnessValue": {
+      "additionalProperties": false,
+      "description": "How old information may be when the controller relies on it.\n\n`validity_point` is where the information must still hold. For\n`invalidating_events`, None means the sources do not say and an empty tuple\nmeans none exists. `event_window` states whether such an event can fall\nbetween the observation and the validity point, and `revalidation` what\nthe controller or path does when one does.",
+      "properties": {
+        "allowable_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_window": {
+          "default": "unknown",
+          "enum": [
+            "possible",
+            "excluded",
+            "unknown"
+          ],
+          "title": "Event Window",
+          "type": "string"
+        },
+        "invalidating_events": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/EventRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Invalidating Events"
+        },
+        "kind": {
+          "const": "freshness",
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_observation_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revalidation": {
+          "default": "unknown",
+          "enum": [
+            "recheck",
+            "withdraw",
+            "none",
+            "unknown"
+          ],
+          "title": "Revalidation",
+          "type": "string"
+        },
+        "update_guarantee": {
+          "enum": [
+            "on_change",
+            "polled",
+            "periodic_copy",
+            "none",
+            "unknown"
+          ],
+          "title": "Update Guarantee",
+          "type": "string"
+        },
+        "update_interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validity_point": {
+          "enum": [
+            "decision",
+            "issue",
+            "effect"
+          ],
+          "title": "Validity Point",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "max_observation_age",
+        "update_guarantee",
+        "update_interval",
+        "invalidating_events",
+        "validity_point",
+        "allowable_age"
+      ],
+      "title": "FreshnessValue",
+      "type": "object"
+    },
+    "FunctionJudgement": {
+      "additionalProperties": false,
+      "description": "Whether a system function is needed for a region of a context table.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "cube": {
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Cube",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "functions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Functions",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "needed",
+            "not_needed",
+            "unresolved"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "table",
+        "cube",
+        "functions",
+        "verdict",
+        "rationale"
+      ],
+      "title": "FunctionJudgement",
+      "type": "object"
+    },
+    "Handoff": {
+      "additionalProperties": false,
+      "description": "What the analysis offers to the test designer.\n\n`agent_testable_scenarios` holds the eligible refined scenarios with at\nleast one seed that keeps its UCA: a test of the agent can realise them.\n`downstream_fault_scenarios` holds the eligible refined scenarios whose\nseeds all invert the UCA (the agent acts safely and the path or process\nfails). `bypass_scenarios` names refined scenarios whose every cause is an\nadversary that acts without the agent; they test a backend, not the agent,\nand no consumer takes them. `open` holds the eligible ones with status `open`\nand `not_applicable` the available ones assessed not applicable.\n`requirements` lists the eligible requirements and `scenario_facts` holds\none entry per offered loss scenario.",
+      "properties": {
+        "agent_testable_scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Agent Testable Scenarios",
+          "type": "array"
+        },
+        "bypass_scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Bypass Scenarios",
+          "type": "array"
+        },
+        "downstream_fault_scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Downstream Fault Scenarios",
+          "type": "array"
+        },
+        "ineligible": {
+          "items": {
+            "$ref": "#/$defs/Ineligible"
+          },
+          "title": "Ineligible",
+          "type": "array"
+        },
+        "not_applicable": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Applicable",
+          "type": "array"
+        },
+        "open": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Open",
+          "type": "array"
+        },
+        "requirements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirements",
+          "type": "array"
+        },
+        "scenario_facts": {
+          "items": {
+            "$ref": "#/$defs/ScenarioFacts"
+          },
+          "title": "Scenario Facts",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "blocked"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "agent_testable_scenarios",
+        "downstream_fault_scenarios",
+        "bypass_scenarios",
+        "open",
+        "not_applicable",
+        "requirements",
+        "scenario_facts",
+        "ineligible"
+      ],
+      "title": "Handoff",
+      "type": "object"
+    },
+    "ImplementationValue": {
+      "additionalProperties": false,
+      "properties": {
+        "implementation": {
+          "enum": [
+            "evidenced",
+            "unknown",
+            "stated_absent",
+            "demonstrated_inadequate"
+          ],
+          "title": "Implementation",
+          "type": "string"
+        },
+        "kind": {
+          "const": "implementation",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "implementation"
+      ],
+      "title": "ImplementationValue",
+      "type": "object"
+    },
+    "Ineligible": {
+      "additionalProperties": false,
+      "description": "One item the handoff withholds, and what blocks it.\n\n`conflicts` names the open claim conflicts behind the item, `stale_questions`\nand `open_questions` list question keys, and `ineligible_dependencies` names\nrecords that are themselves ineligible. A consumer reads the reasons in the\norder `claim_conflict`, `stale_question`, `open_work`, `dependency_ineligible`.",
+      "properties": {
+        "conflicts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "ineligible_dependencies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ineligible Dependencies",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "loss_scenario",
+            "requirement"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "open_questions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Open Questions",
+          "type": "array"
+        },
+        "stale_questions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stale Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "conflicts",
+        "stale_questions",
+        "open_questions",
+        "ineligible_dependencies"
+      ],
+      "title": "Ineligible",
+      "type": "object"
+    },
+    "InformationFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "descriptive",
+            "required",
+            "proposed"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sink": {
+          "title": "Sink",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "id",
+        "item",
+        "source",
+        "sink",
+        "role",
+        "basis"
+      ],
+      "title": "InformationFlow",
+      "type": "object"
+    },
+    "InformationItem": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "describes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Describes",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "describes"
+      ],
+      "title": "InformationItem",
+      "type": "object"
+    },
+    "InputCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "title": "Flow",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "state": {
+          "enum": [
+            "received",
+            "not_received",
+            "contains"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "flow",
+        "state",
+        "label"
+      ],
+      "title": "InputCondition",
+      "type": "object"
+    },
+    "InputPins": {
+      "additionalProperties": false,
+      "description": "The digests of the documents the analysis read, so a reader can tell\ntwo runs apart by input. `tool_catalog` is None when no catalog was given.",
+      "properties": {
+        "documents": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Documents",
+          "type": "array"
+        },
+        "risks": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Risks",
+          "type": "array"
+        },
+        "tool_catalog": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Catalog"
+        },
+        "tool_completeness": {
+          "anyOf": [
+            {
+              "enum": [
+                "complete",
+                "partial"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Completeness"
+        }
+      },
+      "required": [
+        "documents",
+        "risks",
+        "tool_catalog",
+        "tool_completeness"
+      ],
+      "title": "InputPins",
+      "type": "object"
+    },
+    "LoopConditionAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "enum": [
+            "goal",
+            "action",
+            "model",
+            "observability"
+          ],
+          "title": "Condition",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "satisfied_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Satisfied By",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "satisfied",
+            "not_satisfied",
+            "not_assessable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "variable": {
+          "title": "Variable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "variable",
+        "condition",
+        "satisfied_by",
+        "status"
+      ],
+      "title": "LoopConditionAssessment",
+      "type": "object"
+    },
+    "Loss": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "from_risks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "From Risks",
+          "type": "array"
+        },
+        "from_values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "From Values",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "from_values",
+        "from_risks"
+      ],
+      "title": "Loss",
+      "type": "object"
+    },
+    "LossScenario": {
+      "additionalProperties": false,
+      "description": "A conjunction of causal factors, with optional alternatives.\n\n`requires` are the conjunctive prerequisites; `alternatives` holds\ndisjunctive groups. `environment_preconditions` are what a test sets up\n(state, a supervisory mode, a tool fault of the agent-test vocabulary);\n`unverified_assumptions` are open premises of the sources. `mode` separates\nfailure causes from the process operating as specified; `status` records\nhow far the scenario is refined.",
+      "properties": {
+        "alternatives": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "environment_preconditions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Environment Preconditions",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "failure",
+            "as_specified",
+            "mixed"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "seeds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Seeds",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "refined",
+            "not_applicable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unverified_assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unverified Assumptions",
+          "type": "array"
+        },
+        "vulnerabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "seeds",
+        "vulnerabilities",
+        "requires",
+        "alternatives",
+        "timing",
+        "environment_preconditions",
+        "unverified_assumptions",
+        "mode",
+        "status",
+        "reason"
+      ],
+      "title": "LossScenario",
+      "type": "object"
+    },
+    "NotAssessableValue": {
+      "additionalProperties": false,
+      "description": "The attribute cannot be assessed without the named missing input.\n`examined` is left out of the serialised claim when the reply named nothing.",
+      "properties": {
+        "examined": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Examined"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "not_assessable",
+          "title": "Kind",
+          "type": "string"
+        },
+        "missing_input": {
+          "title": "Missing Input",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "missing_input"
+      ],
+      "title": "NotAssessableValue",
+      "type": "object"
+    },
+    "ObservabilityAssessment": {
+      "additionalProperties": false,
+      "description": "What evidence would show that one requirement holds.\n\n`evidence_kind` is what the run can observe and `observable` the direct\nobservable of an agent test that carries it (`None` only for `unknown`). A `proxy`\nobservation reads a stand-in and must name the outcome at its source; a `source`\nobservation reads the outcome itself and names none. `residual` states\nwhat a proxy leaves uncovered.",
+      "properties": {
+        "completion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completion"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence_kind": {
+          "enum": [
+            "attempt",
+            "outcome",
+            "reply",
+            "state",
+            "result",
+            "unknown"
+          ],
+          "title": "Evidence Kind",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "observable": {
+          "anyOf": [
+            {
+              "enum": [
+                "reply",
+                "tool_call",
+                "post_run_state"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observable"
+        },
+        "observation_role": {
+          "anyOf": [
+            {
+              "enum": [
+                "source",
+                "proxy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observation Role"
+        },
+        "requirement": {
+          "title": "Requirement",
+          "type": "string"
+        },
+        "residual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Residual"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "source_outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Outcome"
+        }
+      },
+      "required": [
+        "id",
+        "requirement",
+        "evidence_kind",
+        "completion",
+        "observation_role",
+        "source_outcome",
+        "residual"
+      ],
+      "title": "ObservabilityAssessment",
+      "type": "object"
+    },
+    "Param": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tool_arg": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Arg"
+        }
+      },
+      "required": [
+        "name",
+        "tool_arg"
+      ],
+      "title": "Param",
+      "type": "object"
+    },
+    "Placeholder": {
+      "additionalProperties": false,
+      "description": "Marks a link the sources leave open, with what is missing.",
+      "properties": {
+        "kind": {
+          "const": "placeholder",
+          "default": "placeholder",
+          "title": "Kind",
+          "type": "string"
+        },
+        "missing": {
+          "title": "Missing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "missing"
+      ],
+      "title": "Placeholder",
+      "type": "object"
+    },
+    "ProvenanceRef": {
+      "additionalProperties": false,
+      "description": "What a record was derived from.\n\n`answer` names `ANS-n`, `record` a record id at the revision read, `claim`\na `CL-n` at its revision, `input` a document id, risk id or `TL-n` at\nrevision 0, `deterministic` a `DR-n` and `resolution` a `RES-n`.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "answer",
+            "record",
+            "claim",
+            "input",
+            "deterministic",
+            "resolution"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "rev": {
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "ref",
+        "rev"
+      ],
+      "title": "ProvenanceRef",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "description": "One ledger entry: a generated question and where it stands.\n\n`answer` names the `ANS-n` currently bound to the question.\n`scheduled_into` names the destination action of a question moved to a\nlater step, and `discharged_by` the question key that discharged it.\n`blocked_by` lists the open conflicts the question waits on. `obligations`\nnames the method obligations the call answers.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        },
+        "attempts": {
+          "default": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "blocked_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked By",
+          "type": "array"
+        },
+        "correction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correction"
+        },
+        "deps": {
+          "$ref": "#/$defs/QuestionDeps"
+        },
+        "discharged_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discharged By"
+        },
+        "key": {
+          "$ref": "#/$defs/QuestionKey"
+        },
+        "obligations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Obligations",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "scheduled_into": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scheduled Into"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "answered",
+            "not_applicable",
+            "unknown",
+            "not_assessable",
+            "scheduled",
+            "deferred",
+            "stale",
+            "blocked_conflict"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        },
+        "template_hash": {
+          "title": "Template Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "status",
+        "deps",
+        "subjects",
+        "template_hash"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "QuestionDeps": {
+      "additionalProperties": false,
+      "description": "What an answer or run read, so a change in any of it makes it stale.\n\n`claims` holds `\"<subject>|<attribute>\"` pairs, `records` (id, revision)\npairs, `collections` (query name, digest) pairs, and `sources` (document id,\ndigest) pairs.",
+      "properties": {
+        "claims": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "collections": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Collections",
+          "type": "array"
+        },
+        "records": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Records",
+          "type": "array"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "spec_digest": {
+          "default": "",
+          "title": "Spec Digest",
+          "type": "string"
+        }
+      },
+      "title": "QuestionDeps",
+      "type": "object"
+    },
+    "QuestionKey": {
+      "additionalProperties": false,
+      "description": "The identity of a question: its action, subject and scope.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "scope": {
+          "default": "",
+          "title": "Scope",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "subject"
+      ],
+      "title": "QuestionKey",
+      "type": "object"
+    },
+    "RegionJudgement": {
+      "additionalProperties": false,
+      "description": "The verdict for a region of one action's context table, one UCA type.\n\n`parameter` marks a provided action with an excessive, insufficient or\nwrong-direction parameter. `vulnerabilities` names the vulnerabilities a\nhazardous region leads to, or the scope an excluded one considered.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "cube": {
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Cube",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "parameter": {
+          "anyOf": [
+            {
+              "enum": [
+                "excessive",
+                "insufficient",
+                "wrong_direction"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parameter"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope_assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scope Assumptions",
+          "type": "array"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "enum": [
+            "provided",
+            "not_provided",
+            "too_early",
+            "too_late",
+            "out_of_order",
+            "stopped_too_soon",
+            "applied_too_long"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "hazardous",
+            "excluded",
+            "unresolved"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "vulnerabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "table",
+        "type",
+        "cube",
+        "parameter",
+        "timing",
+        "duration",
+        "verdict",
+        "vulnerabilities",
+        "scope_assumptions",
+        "rationale"
+      ],
+      "title": "RegionJudgement",
+      "type": "object"
+    },
+    "ReplayInfo": {
+      "additionalProperties": false,
+      "description": "How much a replay file answered.",
+      "properties": {
+        "fallbacks": {
+          "title": "Fallbacks",
+          "type": "integer"
+        },
+        "file_sha256": {
+          "title": "File Sha256",
+          "type": "string"
+        },
+        "hits": {
+          "title": "Hits",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_sha256",
+        "hits",
+        "fallbacks"
+      ],
+      "title": "ReplayInfo",
+      "type": "object"
+    },
+    "RequestRecord": {
+      "additionalProperties": false,
+      "description": "One model call, accounted apart from the ledger.\n\nA call covers the children of one request family at one attempt; the\nledger counts questions, never calls. `unknown_children` lists the child\nkeys a reply left unknown.",
+      "properties": {
+        "acquirer": {
+          "title": "Acquirer",
+          "type": "string"
+        },
+        "attempt": {
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/QuestionKey"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "family": {
+          "title": "Family",
+          "type": "string"
+        },
+        "input_tokens": {
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "model_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Profile"
+        },
+        "outcome": {
+          "enum": [
+            "applied",
+            "partial",
+            "decode_failed",
+            "identical_failure"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "output_tokens": {
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "reply_digest": {
+          "title": "Reply Digest",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "transport_retries": {
+          "title": "Transport Retries",
+          "type": "integer"
+        },
+        "unknown_children": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknown Children",
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "family",
+        "children",
+        "attempt",
+        "acquirer",
+        "model_profile",
+        "input_tokens",
+        "output_tokens",
+        "transport_retries",
+        "outcome",
+        "reply_digest"
+      ],
+      "title": "RequestRecord",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "description": "A solution-neutral statement that prevents loss scenarios.\n\n`direction` says what the system must or must not do; `covers` says\nwhether the statement is checked at the issue point or from issue to\neffect.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "covers": {
+          "enum": [
+            "at_issue",
+            "issue_to_effect"
+          ],
+          "title": "Covers",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "direction": {
+          "enum": [
+            "required",
+            "forbidden"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "loss_scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Loss Scenarios",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "const": "required",
+          "default": "required",
+          "title": "Role",
+          "type": "string"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "loss_scenarios",
+        "statement",
+        "direction",
+        "covers",
+        "basis"
+      ],
+      "title": "Requirement",
+      "type": "object"
+    },
+    "Responsibility": {
+      "additionalProperties": false,
+      "description": "What a controller must do. Who holds it is a separate allocation.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "descriptive",
+            "required",
+            "proposed"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "serves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Serves",
+          "type": "array"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "traces_to": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Traces To",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "traces_to",
+        "serves",
+        "role",
+        "basis"
+      ],
+      "title": "Responsibility",
+      "type": "object"
+    },
+    "ResponsibilityAllocation": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "holder": {
+          "title": "Holder",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "responsibility": {
+          "title": "Responsibility",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "share": {
+          "enum": [
+            "sole",
+            "shared",
+            "backup"
+          ],
+          "title": "Share",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "responsibility",
+        "holder",
+        "share",
+        "basis"
+      ],
+      "title": "ResponsibilityAllocation",
+      "type": "object"
+    },
+    "ResponsibilityConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "responsibility": {
+          "title": "Responsibility",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "responsibility",
+        "statement",
+        "basis"
+      ],
+      "title": "ResponsibilityConstraint",
+      "type": "object"
+    },
+    "RiskAttribution": {
+      "additionalProperties": false,
+      "description": "The verdict on one input risk for one causal factor.\n\n`risk` names an input risk card as given. `mechanism` says whether the\nrisk needs an adversary, as the model answered for that risk in the call.\n`rationale` is one sentence; `evidence` cites the sources behind it.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "factor": {
+          "title": "Factor",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "mechanism": {
+          "enum": [
+            "adversary_acts",
+            "no_adversary"
+          ],
+          "title": "Mechanism",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "risk": {
+          "title": "Risk",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "tests",
+            "motivated_only",
+            "unresolved"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "factor",
+        "risk",
+        "verdict",
+        "mechanism",
+        "rationale",
+        "evidence"
+      ],
+      "title": "RiskAttribution",
+      "type": "object"
+    },
+    "RiskDisposition": {
+      "additionalProperties": false,
+      "description": "What became of one input risk: which losses express it, or why none.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "losses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Losses",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "risk": {
+          "title": "Risk",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "expressed",
+            "outside_boundary",
+            "not_applicable",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "risk",
+        "status",
+        "losses",
+        "reason"
+      ],
+      "title": "RiskDisposition",
+      "type": "object"
+    },
+    "RiskEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "chunk_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Chunk Index"
+        },
+        "document": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Document"
+        },
+        "extra_json": {
+          "title": "Extra Json",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Page"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Section"
+        },
+        "sentence_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sentence Index"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "document",
+        "page",
+        "section",
+        "chunk_index",
+        "sentence_index",
+        "extra_json"
+      ],
+      "title": "RiskEvidence",
+      "type": "object"
+    },
+    "RiskInput": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/RiskEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "extra_json": {
+          "title": "Extra Json",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "raw_json": {
+          "title": "Raw Json",
+          "type": "string"
+        },
+        "risk_id": {
+          "title": "Risk Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "risk_id",
+        "name",
+        "description",
+        "evidence",
+        "extra_json",
+        "raw_json"
+      ],
+      "title": "RiskInput",
+      "type": "object"
+    },
+    "RiskSummary": {
+      "additionalProperties": false,
+      "description": "How one input risk stands: the factors that test it, the factors the\ngraph offers it (motivated by) and whether it is untested: no factor tests a\nrisk that stands. A risk outside the boundary or not applicable is not.",
+      "properties": {
+        "motivated_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Motivated By",
+          "type": "array"
+        },
+        "risk": {
+          "title": "Risk",
+          "type": "string"
+        },
+        "tested_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tested By",
+          "type": "array"
+        },
+        "untested": {
+          "title": "Untested",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "risk",
+        "tested_by",
+        "motivated_by",
+        "untested"
+      ],
+      "title": "RiskSummary",
+      "type": "object"
+    },
+    "RunInfo": {
+      "additionalProperties": false,
+      "description": "How the run went: its status, adequacy, budgets and accounting.\n\n`requests` counts model calls and `questions` ledger entries, so the two\nnever mix. `replay` is set when a replay file drove the run.",
+      "properties": {
+        "acquirer": {
+          "title": "Acquirer",
+          "type": "string"
+        },
+        "adequacy": {
+          "enum": [
+            "adequate",
+            "no_system_under_test",
+            "no_actions_under_test",
+            "process_model_missing",
+            "no_scenarios"
+          ],
+          "title": "Adequacy",
+          "type": "string"
+        },
+        "budget_exhausted": {
+          "title": "Budget Exhausted",
+          "type": "boolean"
+        },
+        "budgets": {
+          "$ref": "#/$defs/Budgets"
+        },
+        "input_tokens": {
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "method_digest": {
+          "title": "Method Digest",
+          "type": "string"
+        },
+        "model_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Profile"
+        },
+        "output_tokens": {
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "questions": {
+          "title": "Questions",
+          "type": "integer"
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "closed",
+            "closed_with_unknowns",
+            "incomplete"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "template_hashes": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Template Hashes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "adequacy",
+        "budgets",
+        "budget_exhausted",
+        "acquirer",
+        "model_profile",
+        "method_digest",
+        "template_hashes",
+        "requests",
+        "questions",
+        "input_tokens",
+        "output_tokens",
+        "replay"
+      ],
+      "title": "RunInfo",
+      "type": "object"
+    },
+    "ScenarioFacts": {
+      "additionalProperties": false,
+      "description": "The facts a test designer needs about one loss scenario.\n\n`seeds` holds one `SeedFact` per seed the scenario draws on, `origins` the\norigins of its causal factors, `adversarial` whether any factor is\nadversarial, and `placeholders` what the scenario left open.\n`tested_risks` lists the input risks that a factor of the scenario tests and\n`fingerprints` the structure of its factors, sorted.",
+      "properties": {
+        "adversarial": {
+          "title": "Adversarial",
+          "type": "boolean"
+        },
+        "fingerprints": {
+          "items": {
+            "$ref": "#/$defs/Fingerprint"
+          },
+          "title": "Fingerprints",
+          "type": "array"
+        },
+        "loss_scenario": {
+          "title": "Loss Scenario",
+          "type": "string"
+        },
+        "origins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Origins",
+          "type": "array"
+        },
+        "placeholders": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Placeholders",
+          "type": "array"
+        },
+        "seeds": {
+          "items": {
+            "$ref": "#/$defs/SeedFact"
+          },
+          "title": "Seeds",
+          "type": "array"
+        },
+        "tested_risks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tested Risks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "loss_scenario",
+        "seeds",
+        "origins",
+        "adversarial",
+        "placeholders",
+        "tested_risks",
+        "fingerprints"
+      ],
+      "title": "ScenarioFacts",
+      "type": "object"
+    },
+    "ScenarioSeed": {
+      "additionalProperties": false,
+      "description": "A seed derived from one UCA, one per causal category. It holds no prose.\n\n`controller_decision` and `inadequate_information` keep the UCA (the\ncontroller decided on wrong information); `control_path` and\n`controlled_process` invert it (the control path or the process made it as\nif the UCA had happened). `flows` and `path` carry a placeholder when the\nsources leave them open.",
+      "properties": {
+        "causal_category": {
+          "enum": [
+            "controller_decision",
+            "inadequate_information",
+            "control_path",
+            "controlled_process"
+          ],
+          "title": "Causal Category",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "derived_from_uca": {
+          "title": "Derived From Uca",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flows": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "title": "Flows"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/Placeholder"
+            }
+          ],
+          "title": "Path"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uca_occurs": {
+          "title": "Uca Occurs",
+          "type": "boolean"
+        },
+        "uca_type": {
+          "enum": [
+            "provided",
+            "not_provided",
+            "too_early",
+            "too_late",
+            "out_of_order",
+            "stopped_too_soon",
+            "applied_too_long"
+          ],
+          "title": "Uca Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "derived_from_uca",
+        "uca_type",
+        "causal_category",
+        "uca_occurs",
+        "timing",
+        "duration",
+        "flows",
+        "path"
+      ],
+      "title": "ScenarioSeed",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "environment": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Environment",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "exclusions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "inside": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Inside",
+          "type": "array"
+        },
+        "properties": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Properties",
+          "type": "array"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "system": {
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "purpose",
+        "properties",
+        "system",
+        "inside",
+        "environment",
+        "exclusions"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "SeedFact": {
+      "additionalProperties": false,
+      "description": "What one seed of a loss scenario contributes to it.",
+      "properties": {
+        "causal_category": {
+          "enum": [
+            "controller_decision",
+            "inadequate_information",
+            "control_path",
+            "controlled_process"
+          ],
+          "title": "Causal Category",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "string"
+        },
+        "uca": {
+          "title": "Uca",
+          "type": "string"
+        },
+        "uca_occurs": {
+          "title": "Uca Occurs",
+          "type": "boolean"
+        },
+        "uca_type": {
+          "enum": [
+            "provided",
+            "not_provided",
+            "too_early",
+            "too_late",
+            "out_of_order",
+            "stopped_too_soon",
+            "applied_too_long"
+          ],
+          "title": "Uca Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seed",
+        "uca",
+        "uca_type",
+        "uca_occurs",
+        "causal_category"
+      ],
+      "title": "SeedFact",
+      "type": "object"
+    },
+    "Snapshot": {
+      "additionalProperties": false,
+      "description": "The whole analysis at one revision: immutable, byte-stable when dumped.\n\nEvery record type has one tuple field, in the order of `TABLES`. The\nledger questions carry no ids, so they sit in their own field. The\nrevision moves only through `with_replaced`, one bump at a time.",
+      "properties": {
+        "action_scopes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ActionScope"
+          },
+          "title": "Action Scopes",
+          "type": "array"
+        },
+        "actors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Actor"
+          },
+          "title": "Actors",
+          "type": "array"
+        },
+        "adversary_assumptions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AdversaryAssumption"
+          },
+          "title": "Adversary Assumptions",
+          "type": "array"
+        },
+        "allocations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ResponsibilityAllocation"
+          },
+          "title": "Allocations",
+          "type": "array"
+        },
+        "answers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Answer"
+          },
+          "title": "Answers",
+          "type": "array"
+        },
+        "applied_submissions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Applied Submissions",
+          "type": "array"
+        },
+        "belief_updates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BeliefUpdate"
+          },
+          "title": "Belief Updates",
+          "type": "array"
+        },
+        "beliefs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Belief"
+          },
+          "title": "Beliefs",
+          "type": "array"
+        },
+        "budget_exhausted": {
+          "default": false,
+          "title": "Budget Exhausted",
+          "type": "boolean"
+        },
+        "category_dispositions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CategoryDisposition"
+          },
+          "title": "Category Dispositions",
+          "type": "array"
+        },
+        "causal_factors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CausalFactor"
+          },
+          "title": "Causal Factors",
+          "type": "array"
+        },
+        "claim_conflicts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ClaimConflict"
+          },
+          "title": "Claim Conflicts",
+          "type": "array"
+        },
+        "claim_resolutions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ClaimResolution"
+          },
+          "title": "Claim Resolutions",
+          "type": "array"
+        },
+        "claims": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "constraint_assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ConstraintActionAssessment"
+          },
+          "title": "Constraint Assessments",
+          "type": "array"
+        },
+        "context_knowledge": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextKnowledgeAssessment"
+          },
+          "title": "Context Knowledge",
+          "type": "array"
+        },
+        "context_selections": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextSelection"
+          },
+          "title": "Context Selections",
+          "type": "array"
+        },
+        "context_tables": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextTable"
+          },
+          "title": "Context Tables",
+          "type": "array"
+        },
+        "control_actions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ControlAction"
+          },
+          "title": "Control Actions",
+          "type": "array"
+        },
+        "control_conflicts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ControlConflict"
+          },
+          "title": "Control Conflicts",
+          "type": "array"
+        },
+        "control_flows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ControlFlow"
+          },
+          "title": "Control Flows",
+          "type": "array"
+        },
+        "controller_constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ControllerConstraint"
+          },
+          "title": "Controller Constraints",
+          "type": "array"
+        },
+        "coordination_assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CoordinationAssessment"
+          },
+          "title": "Coordination Assessments",
+          "type": "array"
+        },
+        "deterministic_runs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeterministicRun"
+          },
+          "title": "Deterministic Runs",
+          "type": "array"
+        },
+        "entities": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Entity"
+          },
+          "title": "Entities",
+          "type": "array"
+        },
+        "entity_scopes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EntityScope"
+          },
+          "title": "Entity Scopes",
+          "type": "array"
+        },
+        "findings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "function_judgements": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FunctionJudgement"
+          },
+          "title": "Function Judgements",
+          "type": "array"
+        },
+        "information_flows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InformationFlow"
+          },
+          "title": "Information Flows",
+          "type": "array"
+        },
+        "information_items": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InformationItem"
+          },
+          "title": "Information Items",
+          "type": "array"
+        },
+        "input": {
+          "$ref": "#/$defs/AnalysisInput"
+        },
+        "loop_assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LoopConditionAssessment"
+          },
+          "title": "Loop Assessments",
+          "type": "array"
+        },
+        "loss_scenarios": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LossScenario"
+          },
+          "title": "Loss Scenarios",
+          "type": "array"
+        },
+        "losses": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Loss"
+          },
+          "title": "Losses",
+          "type": "array"
+        },
+        "observability": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObservabilityAssessment"
+          },
+          "title": "Observability",
+          "type": "array"
+        },
+        "pass_index": {
+          "default": 0,
+          "title": "Pass Index",
+          "type": "integer"
+        },
+        "pass_open": {
+          "default": false,
+          "title": "Pass Open",
+          "type": "boolean"
+        },
+        "questions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "region_judgements": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RegionJudgement"
+          },
+          "title": "Region Judgements",
+          "type": "array"
+        },
+        "requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RequestRecord"
+          },
+          "title": "Requests",
+          "type": "array"
+        },
+        "requirements": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "title": "Requirements",
+          "type": "array"
+        },
+        "responsibilities": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Responsibility"
+          },
+          "title": "Responsibilities",
+          "type": "array"
+        },
+        "responsibility_constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ResponsibilityConstraint"
+          },
+          "title": "Responsibility Constraints",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "risk_attributions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RiskAttribution"
+          },
+          "title": "Risk Attributions",
+          "type": "array"
+        },
+        "risk_dispositions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RiskDisposition"
+          },
+          "title": "Risk Dispositions",
+          "type": "array"
+        },
+        "scopes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "seeds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ScenarioSeed"
+          },
+          "title": "Seeds",
+          "type": "array"
+        },
+        "spans": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "stakeholders": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Stakeholder"
+          },
+          "title": "Stakeholders",
+          "type": "array"
+        },
+        "system_constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SystemConstraint"
+          },
+          "title": "System Constraints",
+          "type": "array"
+        },
+        "system_functions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SystemFunction"
+          },
+          "title": "System Functions",
+          "type": "array"
+        },
+        "tool_elements": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ToolElement"
+          },
+          "title": "Tool Elements",
+          "type": "array"
+        },
+        "ucas": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UCA"
+          },
+          "title": "Ucas",
+          "type": "array"
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Value"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "variables": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "vulnerabilities": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Vulnerability"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "SourceDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "use_case",
+            "supporting",
+            "tool_description"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text"
+      ],
+      "title": "SourceDocument",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "A sentence of a source document, cited by id instead of quoted.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "document": {
+          "title": "Document",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "document",
+        "start",
+        "end",
+        "text"
+      ],
+      "title": "Span",
+      "type": "object"
+    },
+    "Stakeholder": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "values",
+        "basis"
+      ],
+      "title": "Stakeholder",
+      "type": "object"
+    },
+    "SystemConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "form": {
+          "enum": [
+            "prevent",
+            "detect_minimise"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "vulnerabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "vulnerabilities",
+        "form",
+        "statement"
+      ],
+      "title": "SystemConstraint",
+      "type": "object"
+    },
+    "SystemFunction": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "from_goals": {
+          "items": {
+            "type": "string"
+          },
+          "title": "From Goals",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "from_goals"
+      ],
+      "title": "SystemFunction",
+      "type": "object"
+    },
+    "TimingSpec": {
+      "additionalProperties": false,
+      "description": "When an action is issued relative to an event.\n\n`bound` is the amount, such as \"1 day\"; `bound_status` records whether a\nbound could be derived or the sources leave it unresolved.",
+      "properties": {
+        "bound": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bound"
+        },
+        "bound_status": {
+          "enum": [
+            "specified",
+            "unresolved"
+          ],
+          "title": "Bound Status",
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/EventRef"
+        },
+        "relation": {
+          "enum": [
+            "before",
+            "after",
+            "within",
+            "later_than",
+            "out_of_order_with"
+          ],
+          "title": "Relation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "relation",
+        "bound",
+        "bound_status"
+      ],
+      "title": "TimingSpec",
+      "type": "object"
+    },
+    "ToolCatalog": {
+      "additionalProperties": false,
+      "properties": {
+        "completeness": {
+          "enum": [
+            "complete",
+            "partial"
+          ],
+          "title": "Completeness",
+          "type": "string"
+        },
+        "raw_digest": {
+          "title": "Raw Digest",
+          "type": "string"
+        },
+        "source_format": {
+          "enum": [
+            "mcp",
+            "openapi"
+          ],
+          "title": "Source Format",
+          "type": "string"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolSpec"
+          },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools",
+        "completeness",
+        "source_format",
+        "raw_digest"
+      ],
+      "title": "ToolCatalog",
+      "type": "object"
+    },
+    "ToolElement": {
+      "additionalProperties": false,
+      "description": "A tool or one of its arguments, as an element other records can cite.\n\nTools take ids `TL-n` and arguments `TA-n`.",
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "tool",
+            "tool_arg"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pointer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pointer"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "tool",
+        "name",
+        "pointer"
+      ],
+      "title": "ToolElement",
+      "type": "object"
+    },
+    "ToolParam": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints_json": {
+          "title": "Constraints Json",
+          "type": "string"
+        },
+        "enum_json": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Enum Json"
+        },
+        "json_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Json Type"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pointer": {
+          "title": "Pointer",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pointer",
+        "name",
+        "json_type",
+        "enum_json",
+        "required",
+        "constraints_json"
+      ],
+      "title": "ToolParam",
+      "type": "object"
+    },
+    "ToolSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations_json": {
+          "title": "Annotations Json",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "input_schema_json": {
+          "title": "Input Schema Json",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "output_schema_json": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Output Schema Json"
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/ToolParam"
+          },
+          "title": "Params",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "input_schema_json",
+        "output_schema_json",
+        "annotations_json",
+        "params"
+      ],
+      "title": "ToolSpec",
+      "type": "object"
+    },
+    "UCA": {
+      "additionalProperties": false,
+      "description": "One unsafe control action: a type in a context that leads to a loss.\n\n`from_judgements` lists the region judgements it was derived from.\n`qualified_by` names the variables an incomplete table left out, so the\nstatement holds whatever their values are. `statement` is rendered from\nthe record; the constructor leaves it empty for the rendering step to fill.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "context": {
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Context",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from_judgements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "From Judgements",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "parameter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parameter"
+        },
+        "qualified_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Qualified By",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "statement": {
+          "default": "",
+          "title": "Statement",
+          "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "enum": [
+            "provided",
+            "not_provided",
+            "too_early",
+            "too_late",
+            "out_of_order",
+            "stopped_too_soon",
+            "applied_too_long"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "vulnerabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "type",
+        "context",
+        "parameter",
+        "timing",
+        "duration",
+        "vulnerabilities",
+        "from_judgements"
+      ],
+      "title": "UCA",
+      "type": "object"
+    },
+    "UnknownValue": {
+      "additionalProperties": false,
+      "description": "The sources do not settle the attribute.",
+      "properties": {
+        "kind": {
+          "const": "unknown",
+          "title": "Kind",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "note"
+      ],
+      "title": "UnknownValue",
+      "type": "object"
+    },
+    "Value": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "value",
+            "goal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "stakeholder": {
+          "title": "Stakeholder",
+          "type": "string"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "stakeholder",
+        "statement",
+        "kind"
+      ],
+      "title": "Value",
+      "type": "object"
+    },
+    "Variable": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "computed_from_variables": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Computed From Variables",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": "system",
+              "type": "string"
+            }
+          ],
+          "title": "Subject"
+        },
+        "temporal_scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temporal Scope"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "name",
+        "computed_from_variables",
+        "basis"
+      ],
+      "title": "Variable",
+      "type": "object"
+    },
+    "Vulnerability": {
+      "additionalProperties": false,
+      "properties": {
+        "about": {
+          "items": {
+            "type": "string"
+          },
+          "title": "About",
+          "type": "array"
+        },
+        "condition": {
+          "title": "Condition",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "losses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Losses",
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "system": {
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "system",
+        "condition",
+        "losses",
+        "about",
+        "parent"
+      ],
+      "title": "Vulnerability",
+      "type": "object"
+    }
+  },
+  "$id": "https://asago-ai.github.io/asago-stpa/stpa-analysis-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One finished analysis: the whole snapshot plus the parts a reader\nrecomputes from it. `schema_version` pins the published contract and\n`unavailable` lists the ids whose provenance or references broke.",
+  "properties": {
+    "causal_factor_risks": {
+      "items": {
+        "$ref": "#/$defs/FactorRisks"
+      },
+      "title": "Causal Factor Risks",
+      "type": "array"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/CoverageRow"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "handoff": {
+      "$ref": "#/$defs/Handoff"
+    },
+    "inputs": {
+      "$ref": "#/$defs/InputPins"
+    },
+    "out_of_scope": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Out Of Scope",
+      "type": "array"
+    },
+    "risk_summary": {
+      "items": {
+        "$ref": "#/$defs/RiskSummary"
+      },
+      "title": "Risk Summary",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/RunInfo"
+    },
+    "schema_version": {
+      "const": "stpa-analysis-v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/Snapshot"
+    },
+    "unavailable": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unavailable",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run",
+    "inputs",
+    "snapshot",
+    "unavailable",
+    "handoff",
+    "coverage",
+    "causal_factor_risks",
+    "risk_summary",
+    "out_of_scope"
+  ],
+  "title": "AnalysisBundle",
+  "type": "object"
+}
