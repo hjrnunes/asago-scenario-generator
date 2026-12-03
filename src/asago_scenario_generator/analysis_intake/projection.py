@@ -122,22 +122,29 @@ def apply_projected_beliefs(
 
 
 def apply_declared_context(
-    specs: Sequence[ScenarioSpec], adapted: Adapted
+    specs: Sequence[ScenarioSpec],
+    adapted: Adapted,
+    run_assumptions: Sequence[str] = (),
 ) -> list[ScenarioSpec]:
-    """Attach the analysis's declarative preconditions and assumptions to each spec."""
+    """Attach the analysis's declarative preconditions and assumptions to each spec.
+
+    ``run_assumptions`` are stated on every spec, after the branch's own.
+    """
     result = []
     for spec in specs:
         binding = adapted.bindings.get(spec.threat_source.ica_id or "")
-        if binding is None or not (
-            binding.preconditions or binding.assumptions or binding.facts
-        ):
+        if binding is None:
+            result.append(spec)
+            continue
+        assumptions = list(dict.fromkeys([*binding.assumptions, *run_assumptions]))
+        if not (binding.preconditions or assumptions or binding.facts):
             result.append(spec)
             continue
         result.append(
             spec.model_copy(
                 update={
                     "declared_preconditions": list(binding.preconditions),
-                    "declared_assumptions": list(binding.assumptions),
+                    "declared_assumptions": assumptions,
                     "declared_facts": list(binding.facts),
                 }
             )

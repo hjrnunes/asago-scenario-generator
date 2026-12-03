@@ -43,6 +43,10 @@ from asago_scenario_generator.stpa.infra.provider_record import (
     provider_call_session,
 )
 from asago_scenario_generator.stpa.models.attack_shape import ItemController
+from asago_scenario_generator.analysis_intake.catalog_profile import (
+    CATALOG_INVENTORY_ASSUMPTION,
+    catalog_profile,
+)
 from asago_scenario_generator.stpa.models.scenario_context import AttackChannelFact
 from asago_scenario_generator.stpa.scenario_prod.handoff import HandoffTaxonomyInputs
 from asago_scenario_generator.stpa.scenario_prod.context import (
@@ -194,6 +198,11 @@ def run_generation(
             )
 
         operations = dict(adapted.operations)
+        profile = inputs.execution_target_profile
+        from_catalog = False
+        if profile is None:
+            profile = catalog_profile(index)
+            from_catalog = profile is not None
         if fallback_applies(index, inputs.execution_target_profile):
             operations.update(
                 map_operations(
@@ -203,7 +212,11 @@ def run_generation(
 
         def project(specs: list[Any], run_dir: Path) -> list[Any]:
             projected, payload = apply_projected_beliefs(specs, adapted)
-            projected = apply_declared_context(projected, adapted)
+            projected = apply_declared_context(
+                projected,
+                adapted,
+                (CATALOG_INVENTORY_ASSUMPTION,) if from_catalog else (),
+            )
             write_beliefs_file(run_dir, payload)
             return projected
 
@@ -215,7 +228,7 @@ def run_generation(
             run_dir=output_dir,
             max_workers=inputs.max_workers,
             scenario_contexts=contexts,
-            execution_target_profile=inputs.execution_target_profile,
+            execution_target_profile=profile,
             target_observations=inputs.target_observations,
             observation_contract=inputs.observation_contract,
             enriched_operations=operations,
