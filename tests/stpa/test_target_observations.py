@@ -7,8 +7,6 @@ import json
 import pytest
 import yaml
 
-from asago_scenario_generator.pipeline.synthesis import SynthesisInputs
-from asago_scenario_generator.pipeline.synthesis_types import _systemic_inputs
 from asago_scenario_generator.stpa.infra.templates import TemplateLoader
 from asago_scenario_generator.stpa.models.enriched_threat_set import (
     CoverageAnalysis,
@@ -247,19 +245,6 @@ def test_stage5_prompt_renders_multiple_operations_and_interface_metadata() -> N
     assert "  - tool_call" in user
     assert "  - tool_result" in user
     assert "!!python" not in user
-
-
-def test_systemic_input_view_removes_target_observations() -> None:
-    profile = _target_profile()
-    inputs = SynthesisInputs(
-        use_case="target observation test",
-        output_dir="output/test-target-observations",
-        execution_target_profile=profile,
-        target_observations=_snapshot(profile.semantic_digest),
-    )
-    systemic = _systemic_inputs(inputs)
-    assert systemic.execution_target_profile is None
-    assert systemic.target_observations is None
 
 
 def test_run_sp3_saves_exact_target_observation_snapshot_once(tmp_path) -> None:

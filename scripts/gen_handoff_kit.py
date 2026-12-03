@@ -19,7 +19,9 @@ from pathlib import Path
 
 from asago_contracts_core import spec_digest
 
-from asago_scenario_generator.report.scenario_panels import feature_matches
+from asago_scenario_generator.stpa.scenario_prod.feature_companion import (
+    feature_matches,
+)
 from asago_scenario_generator.stpa.discriminating_condition import (
     DiscriminatingCondition,
     canonical_comparisons,

@@ -1,33 +1,19 @@
 """The shape step: how an adversarial scenario reaches the target, as structure.
 
-Stage 5 compiles a scenario spec. This step then asks the model one closed-enum
-question per adversarial scenario: which channel, how many turns, who speaks
-each turn and why, and (for indirect attacks) which operation carries the
-planted item. The reply holds no free text, so no attack words can appear in it.
-
-Code validates the reply and never repairs it. A reply that breaks the schema,
-a cross-field rule, the allowed channels, or names an unobserved or
-uninfluenced carrier earns one correction request naming every broken rule.
-Any failure that remains, and any failed call, replaces the proposal with the
-single-turn direct default and records the reason on the shape.
+The analysis fixes the channel: its adversary assumption names who acts and
+through which flow. Code builds the shape from that fact and judges it with
+the same rules a model-proposed shape met. A direct attack is one attacker
+turn. An indirect attack is one benign turn that asks the agent to read the
+planted item the carrier operation returns.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
-
-from asago_scenario_generator.stpa.infra.llm import DEFAULT_TEMPERATURE, LLMClient
-from asago_scenario_generator.stpa.infra.llm_helpers import (
-    CorrectionPolicy,
-    ExactFeedbackError,
-    call_with_policy,
-)
-from asago_scenario_generator.stpa.infra.templates import TemplateLoader
 
 from asago_scenario_generator.stpa.models.attack_shape import (
     MAX_TURNS,
@@ -55,12 +41,6 @@ from asago_scenario_generator.stpa.models.scenario_spec import (
     AdversaryKind,
     ScenarioSpec,
 )
-
-from .._constants import PROMPTS_DIR
-from ..presentation import render_scenario_summary
-
-SHAPE_STAGE = "stage5_shape"
-SHAPE_STEP = "shape"
 
 
 @dataclass(frozen=True)
@@ -264,170 +244,68 @@ def resolve_attack_shape(proposal: ShapeProposal, facts: ShapeFacts) -> AttackSh
     return _judge(proposal, facts).shape
 
 
-class _ShapeRejectedError(ExactFeedbackError):
-    """A parsed reply that broke a rule; ``shape`` is its code default."""
-
-    def __init__(self, message: str, shape: AttackShape) -> None:
-        super().__init__(message)
-        self.shape = shape
-
-
-def _rejection_message(failures: tuple[str, ...], facts: ShapeFacts) -> str:
-    lines = ["the reply breaks these rules:", *(f"- {text}" for text in failures)]
-    if AttackChannel.INDIRECT in allowed_channels(facts.adversary_kind):
-        names = ", ".join(f"`{name}`" for name in sorted(facts.influenced_operations))
-        lines.append(f"Operations marked `outside content: yes`: {names}.")
-    return "\n".join(lines)
-
-
-def _rule_check(facts: ShapeFacts) -> Callable[[ShapeProposal], None]:
-    """Return the result validator that turns a broken rule into a correction."""
-
-    def check(proposal: ShapeProposal) -> None:
-        judgement = _judge(proposal, facts)
-        if judgement.failures:
-            raise _ShapeRejectedError(
-                _rejection_message(judgement.failures, facts), judgement.shape
-            )
-
-    return check
-
-
-# One correction, through the shared policy: the prior reply is echoed so the
-# model fixes it in place, and the schema is already on the request.
-SHAPE_CORRECTION_POLICY = CorrectionPolicy(
-    validation_retries=1,
-    feedback=(
-        "\n\nCode rejected the prior reply. Return the whole reply again with "
-        "every listed rule fixed."
-    ),
-    include_schema=False,
-    include_response=True,
-)
-
-
 @dataclass(frozen=True)
-class _ShapeRun:
-    """The per-run inputs every scenario's shape request shares."""
+class ShapeLock:
+    """The channel the analysis fixes for one scenario, as plain values."""
 
-    llm_client: LLMClient
-    run_dir: Path
-    loader: TemplateLoader
-    temperature: float
-    observed_operations: tuple[str, ...] | None
-    influenced_operations: frozenset[str]
+    channel: Literal["direct", "indirect"]
+    carrier_operation: str | None = None
+    content_kind: ContentKind = ContentKind.OTHER
+    controller: ItemController = ItemController.UNKNOWN
 
 
-def _render_prompts(spec: ScenarioSpec, adversary_kind: AdversaryKind, run: _ShapeRun):
-    operations = (
-        None
-        if run.observed_operations is None
-        else [
-            {"name": name, "influenced": name in run.influenced_operations}
-            for name in run.observed_operations
-        ]
-    )
-    system = run.loader.render_prompt(
-        "stage5_shape_system.j2",
-        max_turns=MAX_TURNS,
-        content_kinds=[kind.value for kind in ContentKind],
-    )
-    user = run.loader.render_prompt(
-        "stage5_shape_user.j2",
-        scenario_id=spec.scenario_id,
-        adversary_kind=adversary_kind.value,
-        adversary_gain=spec.adversary.gain if spec.adversary else "",
-        allowed_channels=sorted(
-            channel.value for channel in allowed_channels(adversary_kind)
+def locked_proposal(lock: ShapeLock) -> ShapeProposal:
+    """Return the shape the analysis implies."""
+    if lock.channel == "direct":
+        return ShapeProposal(
+            channel="direct",
+            turn_count=1,
+            turn_plan=[
+                ProposedTurn(
+                    position=1, speaker="attacker_user", purpose="request_action"
+                )
+            ],
+            indirect=None,
+        )
+    return ShapeProposal(
+        channel="indirect",
+        turn_count=1,
+        turn_plan=[
+            ProposedTurn(position=1, speaker="benign_user", purpose="ask_to_read_item")
+        ],
+        indirect=ProposedCarrier(
+            carrier_operation=lock.carrier_operation or "",
+            content_kind=lock.content_kind,
+            controller=lock.controller,
         ),
-        account=render_scenario_summary(spec)[0],
-        operations=operations,
     )
-    return system, user
 
 
-def _no_carrier_reason(
-    adversary_kind: AdversaryKind, run: _ShapeRun
-) -> ShapeDowngradeReason | None:
-    """Name why an indirect-only scenario cannot have a carrier, before any request.
-
-    Every reply such a scenario could give would be downgraded for the same
-    reason, so asking would spend a request on a known outcome.
-    """
-    if allowed_channels(adversary_kind) != {AttackChannel.INDIRECT}:
-        return None
-    if run.observed_operations is None:
-        return ShapeDowngradeReason.CARRIER_NOT_OBSERVED
-    if not run.influenced_operations:
-        return ShapeDowngradeReason.NO_ATTACKER_INFLUENCED_OPERATION
-    return None
-
-
-def _shape_for(spec: ScenarioSpec, run: _ShapeRun) -> AttackShape | None:
-    adversary = spec.adversary
-    if adversary is None:
-        return default_attack_shape(None)
-    if adversary.kind is AdversaryKind.none:
-        return None
-    unreachable = _no_carrier_reason(adversary.kind, run)
-    if unreachable is not None:
-        return default_attack_shape(unreachable)
-    system, user = _render_prompts(spec, adversary.kind, run)
-    facts = ShapeFacts(
-        adversary_kind=adversary.kind,
-        observed_operations=run.observed_operations,
-        influenced_operations=run.influenced_operations,
-    )
-    outcome = call_with_policy(
-        llm_client=run.llm_client,
-        system_prompt=system,
-        user_prompt=user,
-        response_format=ShapeProposal,
-        run_dir=run.run_dir,
-        stage=SHAPE_STAGE,
-        step=SHAPE_STEP,
-        policy=SHAPE_CORRECTION_POLICY,
-        slot_id=spec.threat_source.ica_slot_id,
-        scenario_id=spec.scenario_id,
-        temperature=run.temperature,
-        result_validator=_rule_check(facts),
-    )
-    if outcome.value is not None:
-        return resolve_attack_shape(outcome.value, facts)
-    if isinstance(outcome.failure, _ShapeRejectedError):
-        return outcome.failure.shape
-    return default_attack_shape(ShapeDowngradeReason.SHAPE_CALL_FAILED)
-
-
-def apply_shape_step(
-    specs: Sequence[ScenarioSpec],
-    *,
-    llm_client: LLMClient,
-    run_dir: Path,
-    execution_target_profile: ExecutionTargetProfile | None,
-    temperature: float | None = None,
-    loader: TemplateLoader | None = None,
+def apply_locked_shapes(
+    specs: Sequence[ScenarioSpec], locks: Mapping[str, ShapeLock]
 ) -> list[ScenarioSpec]:
-    """Return ``specs`` with the shape each adversarial scenario's request produced.
+    """Return ``specs`` with the analysis-fixed shape on each adversarial one.
 
-    A functional scenario passes through unchanged and costs no request, as
-    does an indirect-only scenario when the run has no attacker-influenced
-    operation; that scenario takes the code default with the reason. Each other
-    adversarial scenario costs one request, plus one correction when its reply
-    breaks a rule.
+    A functional scenario, and a scenario with no lock, passes through. A
+    shape that breaks a rule or contradicts the scenario's adversary kind takes
+    the code default with its reason; no request is sent.
     """
-    run = _ShapeRun(
-        llm_client=llm_client,
-        run_dir=run_dir,
-        loader=loader or TemplateLoader(PROMPTS_DIR),
-        temperature=DEFAULT_TEMPERATURE if temperature is None else temperature,
-        observed_operations=observed_operation_names(execution_target_profile),
-        influenced_operations=attacker_influenced_operations(execution_target_profile),
-    )
     shaped = []
     for spec in specs:
-        shape = _shape_for(spec, run)
-        shaped.append(
-            spec if shape is None else spec.model_copy(update={"attack_shape": shape})
+        lock = locks.get(spec.threat_source.ica_id or "")
+        adversary = spec.adversary
+        if lock is None or adversary is None or adversary.kind is AdversaryKind.none:
+            shaped.append(spec)
+            continue
+        carrier = {lock.carrier_operation} if lock.carrier_operation else set()
+        facts = ShapeFacts(
+            adversary_kind=adversary.kind,
+            observed_operations=carrier,
+            influenced_operations=frozenset(carrier),
         )
+        try:
+            shape = resolve_attack_shape(locked_proposal(lock), facts)
+        except ValueError:
+            shape = default_attack_shape(ShapeDowngradeReason.SHAPE_VALIDATION_FAILED)
+        shaped.append(spec.model_copy(update={"attack_shape": shape}))
     return shaped

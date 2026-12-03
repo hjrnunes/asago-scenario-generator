@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from asago_scenario_generator.report.scenario_panels import feature_matches
+from asago_scenario_generator.stpa.scenario_prod.feature_companion import (
+    feature_matches,
+)
 from asago_scenario_generator.stpa.scenario_prod.handoff import (
     _FORBIDDEN_KEYS,
     _FORBIDDEN_VALUE_PATTERNS,

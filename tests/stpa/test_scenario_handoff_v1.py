@@ -24,8 +24,6 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from asago_scenario_generator.models.canonical import compute_framed_digest
-from asago_scenario_generator.cli import app
-from asago_scenario_generator.pipeline import synthesis
 from asago_contracts_core import (
     ENVELOPE_FIELD,
     installed_specs,
@@ -34,7 +32,6 @@ from asago_contracts_core import (
     validate_handoff,
 )
 from asago_scenario_generator.request_schema import portable_request_schema
-from asago_scenario_generator.report.run_data import _read_scenarios
 from asago_scenario_generator.stpa.models.attack_shape import (
     AttackShape,
     ItemController,
@@ -86,9 +83,7 @@ from tests.helpers.scenario_handoff_publication import (
 from tests.helpers.shape_step_call import DIRECT_REPLY
 from tests.helpers.sp3_run import _make_ets
 from tests.helpers.stpa_builders import make_cs, make_loss_analysis
-from tests.cli_helpers import PlainCliRunner
 from tests.stpa.sp1_helpers import MockLLMClient
-from tests.stpa.test_and_or_tree import invoke_generate
 from tests.stpa.test_narration import (
     INDIRECT,
     _inputs,
@@ -775,7 +770,12 @@ def test_a_run_publishes_valid_handoffs(tmp_path: Path) -> None:
         assert document["attack_path"]["format"] == "attack-path-v1"
         assert validate_handoff(_published_document(tmp_path, scenario_id)) == []
     assert kinds == {"adversarial", "functional"}
-    scenarios = _read_scenarios(tmp_path)
+    scenarios = {
+        path.stem: read_handoff_document(
+            yaml.safe_load(path.read_text(encoding="utf-8"))
+        )
+        for path in sorted((tmp_path / "scenarios").glob("SCN-*.yaml"))
+    }
     assert all(isinstance(item, ScenarioHandoff) for item in scenarios.values())
 
 
@@ -790,50 +790,3 @@ def test_the_handoff_narrative_is_the_accepted_paragraph_alone(
 
     paragraph = " ".join(item["text"] for item in valid_reply(spec)["sentences"])
     assert published == {"SCN-001": PublishedNarrative(paragraph)}
-
-
-# --- plumbing -----------------------------------------------------------------
-
-REMOVED_OPTIONS = (
-    ("--handoff-format", "json"),
-    ("--attack-tree-format", "and-or"),
-    ("--model-narrative", "handoff"),
-    ("--model-gherkin", "handoff"),
-    ("--flawed-belief", "separate"),
-    ("--hazard-view", "report"),
-)
-
-
-@pytest.mark.parametrize(
-    "option", REMOVED_OPTIONS, ids=[name for name, _ in REMOVED_OPTIONS]
-)
-def test_generate_has_no_format_option(tmp_path: Path, option: tuple[str, str]) -> None:
-    result, captured = invoke_generate(tmp_path, list(option))
-
-    assert result.exit_code == 2
-    assert "No such option" in result.output
-    assert captured == []
-
-
-def test_generate_help_lists_no_format_option() -> None:
-    result = PlainCliRunner().invoke(app, ["generate", "--help"])
-
-    assert result.exit_code == 0
-    for name, _ in REMOVED_OPTIONS:
-        assert name not in result.stdout
-
-
-@pytest.mark.parametrize(
-    "field",
-    [
-        "narration_mode",
-        "attack_tree_format",
-        "handoff_format",
-        "model_gherkin",
-        "flawed_belief",
-        "hazard_view",
-    ],
-)
-def test_the_inputs_have_no_format_field(tmp_path: Path, field: str) -> None:
-    with pytest.raises(TypeError, match=field):
-        synthesis.SynthesisInputs(use_case="u", output_dir=tmp_path, **{field: "x"})

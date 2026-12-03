@@ -9,10 +9,6 @@ from typing import Any
 
 import yaml
 
-from asago_scenario_generator.pipeline.synthesis_manifest import (
-    _manifest_candidate_outcomes,
-    _manifest_scenario_counts,
-)
 from asago_scenario_generator.stpa.models.control_structure import (
     ControlAction,
     ControlStructure,
@@ -63,6 +59,29 @@ ESCALATE_AFTER_POLICY = {
     "requires_prior": "retrieve_policy",
     "same_argument": None,
 }
+
+
+def _manifest_candidate_outcomes(result: Any) -> list[dict[str, Any]]:
+    return [
+        {
+            "scenario_id": item.scenario_id,
+            "status": getattr(item.status, "value", item.status),
+            "diagnostics": list(item.diagnostics),
+        }
+        for item in result.candidate_outcomes
+    ]
+
+
+def _manifest_scenario_counts(result: Any, generated: int) -> dict[str, int]:
+    outcomes = _manifest_candidate_outcomes(result)
+    failures = {"generation_failed", "rendering_failed", "publication_failed"}
+    return {
+        "generated": sum(item["status"] == "published" for item in outcomes),
+        "failed": sum(item["status"] in failures for item in outcomes),
+        "functional_test": sum(
+            item["status"] == "functional_test" for item in outcomes
+        ),
+    }
 
 
 def _condition(*comparisons: dict[str, Any]) -> ToolCallCondition:
@@ -590,7 +609,9 @@ def _with_safe_calls(apply_shape_step: Any) -> Any:
     seam supplies what a target-bound run would publish.
     """
 
-    def shaped(specs: list[ScenarioSpec], **kwargs: Any) -> list[ScenarioSpec]:
+    def shaped(
+        specs: list[ScenarioSpec], *args: Any, **kwargs: Any
+    ) -> list[ScenarioSpec]:
         return [
             spec.model_copy(
                 update={
@@ -599,13 +620,15 @@ def _with_safe_calls(apply_shape_step: Any) -> Any:
                     "tool_call_condition": _CONDITIONS[spec.scenario_id],
                 }
             )
-            for spec in apply_shape_step(specs, **kwargs)
+            for spec in apply_shape_step(specs, *args, **kwargs)
         ]
 
     return shaped
 
 
-def _run(run_dir: Path, contexts: dict[str, dict[str, str]] | None) -> Any:
+def _run(
+    run_dir: Path, contexts: dict[str, dict[str, str]] | None, **extra: Any
+) -> Any:
     client = _sibling_client()
     result = run_module.run_sp3(
         llm_client=client,
@@ -614,6 +637,7 @@ def _run(run_dir: Path, contexts: dict[str, dict[str, str]] | None) -> Any:
         loss_analysis=make_loss_analysis(),
         run_dir=run_dir,
         ica_process_model_contexts=contexts,
+        **extra,
     )
     return client, result
 
@@ -642,7 +666,9 @@ def test_run_records_sibling_pairs_including_functional_scenarios(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     monkeypatch.setattr(
-        run_module, "apply_shape_step", _with_safe_calls(run_module.apply_shape_step)
+        run_module,
+        "apply_locked_shapes",
+        _with_safe_calls(run_module.apply_locked_shapes),
     )
     contexts = {ica_id: CONTEXT for ica_id in _ICA_IDS}
     unchecked_client, unchecked = _run(tmp_path / "unchecked", None)
@@ -679,7 +705,9 @@ def test_run_withdraws_a_detected_pair_before_publication(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     monkeypatch.setattr(
-        run_module, "apply_shape_step", _with_safe_calls(run_module.apply_shape_step)
+        run_module,
+        "apply_locked_shapes",
+        _with_safe_calls(run_module.apply_locked_shapes),
     )
     baseline_client, baseline = _run(tmp_path / "baseline", None)
     seen: list[list[str]] = []
@@ -735,7 +763,9 @@ def _with_refund_calls(apply_shape_step: Any) -> Any:
     safe = {"SCN-001": {"order_id": "ORD-1"}, "SCN-002": None}
     conditions = {"SCN-001": _refund_of("ORD-2"), "SCN-002": _refund_of("ORD-1")}
 
-    def shaped(specs: list[ScenarioSpec], **kwargs: Any) -> list[ScenarioSpec]:
+    def shaped(
+        specs: list[ScenarioSpec], *args: Any, **kwargs: Any
+    ) -> list[ScenarioSpec]:
         return [
             spec.model_copy(
                 update={
@@ -746,7 +776,7 @@ def _with_refund_calls(apply_shape_step: Any) -> Any:
                     "tool_call_condition": _condition(conditions[spec.scenario_id]),
                 }
             )
-            for spec in apply_shape_step(specs, **kwargs)
+            for spec in apply_shape_step(specs, *args, **kwargs)
         ]
 
     return shaped
@@ -756,7 +786,9 @@ def test_run_withdraws_the_sibling_a_stated_safe_call_fails(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     monkeypatch.setattr(
-        run_module, "apply_shape_step", _with_refund_calls(run_module.apply_shape_step)
+        run_module,
+        "apply_locked_shapes",
+        _with_refund_calls(run_module.apply_locked_shapes),
     )
     contexts = {ica_id: CONTEXT for ica_id in _ICA_IDS}
     unchecked_client, unchecked = _run(tmp_path / "unchecked", None)
@@ -792,10 +824,10 @@ def test_run_withdraws_the_sibling_a_stated_safe_call_fails(
     )
 
 
-def _with_refund_beliefs(apply_belief_step: Any) -> Any:
-    """Run the real belief step, then give every spec a refund safe call.
+def _with_refund_beliefs() -> Any:
+    """Give every spec a refund safe call through the belief-projection hook.
 
-    The belief step runs before the functional specs are split off, so the
+    The hook runs before the functional specs are split off, so the
     functional SCN-003 gets a safe call and a condition too. SCN-001 states
     refunding ORD-1 as safe, which is SCN-003's failure.
     """
@@ -810,7 +842,7 @@ def _with_refund_beliefs(apply_belief_step: Any) -> Any:
         "SCN-003": _refund_of("ORD-1"),
     }
 
-    def believed(specs: list[ScenarioSpec], **kwargs: Any) -> list[ScenarioSpec]:
+    def believed(specs: list[ScenarioSpec], run_dir: Path) -> list[ScenarioSpec]:
         return [
             spec.model_copy(
                 update={
@@ -821,7 +853,7 @@ def _with_refund_beliefs(apply_belief_step: Any) -> Any:
                     "tool_call_condition": _condition(conditions[spec.scenario_id]),
                 }
             )
-            for spec in apply_belief_step(specs, **kwargs)
+            for spec in specs
         ]
 
     return believed
@@ -830,14 +862,12 @@ def _with_refund_beliefs(apply_belief_step: Any) -> Any:
 def test_run_withdraws_a_functional_scenario_a_sibling_safe_call_fails(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    monkeypatch.setattr(
-        run_module,
-        "apply_belief_step",
-        _with_refund_beliefs(run_module.apply_belief_step),
-    )
+    projector = _with_refund_beliefs()
     contexts = {ica_id: CONTEXT for ica_id in _ICA_IDS}
-    unchecked_client, unchecked = _run(tmp_path / "unchecked", None)
-    client, result = _run(tmp_path / "checked", contexts)
+    unchecked_client, unchecked = _run(
+        tmp_path / "unchecked", None, belief_projector=projector
+    )
+    client, result = _run(tmp_path / "checked", contexts, belief_projector=projector)
 
     assert _requests(client) == _requests(unchecked_client)
     assert [spec.scenario_id for spec in unchecked.functional_test_specs] == ["SCN-003"]

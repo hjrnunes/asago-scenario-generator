@@ -24,15 +24,20 @@ _PROFILE = (
 )
 
 
+_ANALYSIS = (
+    _ROOT / "tests" / "fixtures" / "analysis_intake" / "payments-sparse.v2.json.gz"
+)
+
+
 def _result(output_dir: Path) -> SimpleNamespace:
-    plan = output_dir / "taxonomy-obligation-plan.yaml"
-    plan.parent.mkdir(parents=True, exist_ok=True)
-    plan.write_text("schema_version: acceptance\n", encoding="utf-8")
     return SimpleNamespace(
         output_dir=output_dir,
-        artifact_paths={"taxonomy-obligation-plan.yaml": plan},
-        report_path=None,
-        run_status="no_candidates",
+        ledger_path=output_dir / "test-work-ledger.json",
+        run_status="published",
+        counts={},
+        published_scenario_ids=[],
+        stage_errors=[],
+        refusal=None,
     )
 
 
@@ -40,20 +45,10 @@ def test_product_run_loads_scanner_profile_without_mcp_transport(
     tmp_path: Path,
 ) -> None:
     """A persisted profile is strict-loaded without rescanning or MCP imports."""
-    risk_extraction = tmp_path / "risk-extraction.json"
-    qualification_facts = tmp_path / "qualification-facts.json"
-    sssom = tmp_path / "mapping.tsv"
     output_dir = tmp_path / "run"
-    for path, content in (
-        (risk_extraction, "{}"),
-        (qualification_facts, "{}"),
-        (sssom, ""),
-    ):
-        path.write_text(content, encoding="utf-8")
-
     captured: dict[str, object] = {}
 
-    def fake_run(inputs, adapters):  # type: ignore[no-untyped-def]
+    def fake_run(inputs, llm_client=None):  # type: ignore[no-untyped-def]
         captured["inputs"] = inputs
         return _result(output_dir)
 
@@ -66,11 +61,7 @@ def test_product_run_loads_scanner_profile_without_mcp_transport(
 
     with (
         patch(
-            "asago_scenario_generator.data.loaders.load_reviewed_risk_extraction",
-            return_value=(),
-        ),
-        patch(
-            "asago_scenario_generator.pipeline.synthesis.run_synthesis",
+            "asago_scenario_generator.pipeline.generate.run_generation",
             side_effect=fake_run,
         ),
         patch("builtins.__import__", side_effect=reject_mcp_transport),
@@ -79,14 +70,8 @@ def test_product_run_loads_scanner_profile_without_mcp_transport(
             app,
             [
                 "generate",
-                "--use-case",
-                "a deterministic system",
-                "--risk-extraction",
-                str(risk_extraction),
-                "--qualification-facts",
-                str(qualification_facts),
-                "--sssom",
-                str(sssom),
+                "--analysis",
+                str(_ANALYSIS),
                 "--output-dir",
                 str(output_dir),
                 "--target-profile",

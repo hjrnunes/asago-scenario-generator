@@ -11,14 +11,11 @@ from asago_scenario_generator.stpa.models.enriched_threat_set import (
 )
 from asago_scenario_generator.stpa.scenario_prod.model_gherkin import GherkinReply
 from asago_scenario_generator.stpa.scenario_prod.narration import NarrationReply
-from asago_scenario_generator.stpa.scenario_prod.stage5.belief_step import (
-    StatedBeliefReply,
-)
 from tests.stpa.sp1_helpers import MockLLMClient
 
-#: The replies of the belief, narrate and Gherkin steps every run sends after
+#: The replies of the narrate and Gherkin steps every run sends after
 #: Stage 5 and of which the shape step is independent.
-_PRESENTATION_REPLIES = (StatedBeliefReply, NarrationReply, GherkinReply)
+_PRESENTATION_REPLIES = (NarrationReply, GherkinReply)
 
 
 def stage5_and_shape_calls(client: MockLLMClient) -> list[Any]:

@@ -7,11 +7,11 @@ command modules so every ``@app.command`` registration runs.
 from __future__ import annotations
 
 from asago_scenario_generator.cli._app import _VERSION, app, main
-from asago_scenario_generator.cli import synthesis
+from asago_scenario_generator.cli import generate
 
 __all__ = (
     "_VERSION",
     "app",
     "main",
-    "synthesis",
+    "generate",
 )

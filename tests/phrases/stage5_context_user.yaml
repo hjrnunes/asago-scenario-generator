@@ -12,12 +12,9 @@ cases:
         approval status distinct
       - Ground the sentence in the supplied STPA facts
       - Do not invent a target record, value, or operation
-      - do not establish an attacker mechanism or access path
       - do not describe
       - existing structural condition
       - Do not return hazard, constraint, or loss IDs
-      - analysis provenance, not causal evidence
-      - explain why STPA considered this unsafe action
       - "source_type: a controller decision rule"
       - >-
         select_when: Select only when the controller's belief about the

@@ -1,0 +1,3 @@
+source: asago-stpa schema/stpa-analysis-v1.schema.json
+commit: bb34d91
+sha256: b6242541d1a4f20cb243a56ff7253dff2de82744a6ae8e1c73661eb9a9802756

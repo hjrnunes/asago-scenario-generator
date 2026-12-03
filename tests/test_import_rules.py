@@ -192,29 +192,6 @@ LEGACY_PIPELINE = (
     f"{PACKAGE}.config",
     f"{PACKAGE}.io",
 )
-STAGE_MODULES = tuple(
-    f"{SYSTEM_MODEL}.{name}"
-    for name in ("loss_analysis", "profile", "control_structure", "heuristics")
-)
-PROJECTION_IMPLEMENTATIONS = tuple(
-    f"{PIPELINE}.projection_{name}"
-    for name in (
-        "allocation",
-        "allocator",
-        "authoritative",
-        "candidates",
-        "qualification",
-        "relations",
-        "requirements",
-        "resources",
-    )
-)
-PROJECTION_CONTRACTS = f"{PIPELINE}.projection_contracts"
-OBLIGATION_OUTPUT = f"{PUBLIC_MODELS}.obligation_plan"
-OBLIGATION_INPUT = f"{PIPELINE}.obligation_contracts"
-OBLIGATION_PLANNER = f"{PIPELINE}.obligation_planner"
-OBLIGATION_PERSISTENCE = f"{PIPELINE}.obligation_persistence"
-
 RULES: list[Rule] = [
     # stpa/infra: a clean copy, independent of the legacy pipeline
     Rule(
@@ -274,12 +251,6 @@ RULES: list[Rule] = [
         ),
     ),
     Rule(
-        "infra-below-id-normalization",
-        INFRA,
-        "tolerant LLM parsing stays in infra; ID policy is not pulled downward",
-        forbidden=(f"{SYSTEM_MODEL}.id_normalization",),
-    ),
-    Rule(
         "shared-model-profiles-leaf",
         f"{PACKAGE}.model_profiles",
         "the YAML loader is a shared leaf, not a workflow implementation",
@@ -290,7 +261,7 @@ RULES: list[Rule] = [
         "stpa-models-below-workflows",
         MODELS,
         "boundary models stay free of the pipeline that consumes them",
-        forbidden=(SCENARIO_PROD, f"{STPA}.report", SYSTEM_MODEL),
+        forbidden=(SCENARIO_PROD, f"{STPA}.report"),
     ),
     Rule(
         "validation-helper-imports-no-model",
@@ -333,63 +304,12 @@ RULES: list[Rule] = [
             )
         ),
     ),
-    # stpa/system_model
     Rule(
-        "system-model-clean-copy",
-        SYSTEM_MODEL,
-        "the clean-copy decision: no coupling to the legacy pipeline",
-        forbidden=LEGACY_PIPELINE,
-    ),
-    Rule(
-        "system-model-pipeline-contract-types",
-        SYSTEM_MODEL,
-        "CapabilityProfile and RiskCard cross the STPA boundary by design; "
-        "no other legacy model may",
-        allowed=(
-            f"{PUBLIC_MODELS}.capability_profile",
-            f"{PUBLIC_MODELS}.risk_card",
-        ),
-        within=PUBLIC_MODELS,
-        exact=True,
-    ),
-    Rule(
-        "system-model-constants-leaf",
-        f"{SYSTEM_MODEL}._constants",
-        "constants import nothing but pathlib",
-        allowed=("pathlib",),
-        exact=True,
-    ),
-    Rule(
-        "system-model-stages-stay-independent",
-        STAGE_MODULES,
-        "stage modules neither import each other nor the critic or orchestrator",
-        forbidden=(*STAGE_MODULES, f"{SYSTEM_MODEL}.critic", f"{SYSTEM_MODEL}.run"),
-    ),
-    Rule(
-        "system-model-heuristics-is-pure",
-        f"{SYSTEM_MODEL}.heuristics",
-        "a pure post-check imports no system_model module",
-        forbidden=(SYSTEM_MODEL,),
-    ),
-    Rule(
-        "system-model-critic-below-run",
-        f"{SYSTEM_MODEL}.critic",
-        "the critic stitches revisions, then delegates published IDs to the leaf "
-        "normalizer, and stays below the orchestrator",
-        forbidden=(f"{SYSTEM_MODEL}.run",),
-        required=(f"{SYSTEM_MODEL}.id_normalization",),
-    ),
-    Rule(
-        "system-model-id-normalization-is-a-leaf",
-        f"{SYSTEM_MODEL}.id_normalization",
-        "high-level ID policy has no sibling or IO-near imports",
-        forbidden=(SYSTEM_MODEL, INFRA),
-    ),
-    Rule(
-        "system-model-control-structure-uses-leaf-normalizer",
-        f"{SYSTEM_MODEL}.control_structure",
-        "stage 2 uses the leaf normalizer internally",
-        required=(f"{SYSTEM_MODEL}.id_normalization",),
+        "analysis-intake-below-delivery",
+        f"{PACKAGE}.analysis_intake",
+        "intake adapts a stpa-analysis document; the driver, CLI and report "
+        "depend on it, never the reverse",
+        forbidden=(PIPELINE, f"{PACKAGE}.cli", f"{PACKAGE}.report", "asago_stpa"),
     ),
     # stpa/scenario_prod
     Rule(
@@ -410,98 +330,6 @@ RULES: list[Rule] = [
         STAGE5,
         "stage 5 prompt assembly stays below the orchestrator",
         forbidden=(f"{SCENARIO_PROD}.run",),
-    ),
-    # models, pipeline, data: the attack-pattern split
-    Rule(
-        "attack-pattern-leaves-stay-inward-and-offline",
-        tuple(
-            f"{PUBLIC_MODELS}.attack_pattern_{name}"
-            for name in ("contracts", "digests", "chain", "projection", "validation")
-        ),
-        "responsibility modules stay free of the pipeline and of IO",
-        forbidden=(PIPELINE, *IO_NEAR),
-    ),
-    Rule(
-        "projection-contracts-are-a-leaf",
-        PROJECTION_CONTRACTS,
-        "the contract leaf imports no implementation module and no IO",
-        forbidden=(*PROJECTION_IMPLEMENTATIONS, *IO_NEAR),
-    ),
-    Rule(
-        "projection-adapters-import-the-contract-leaf",
-        tuple(
-            f"{PIPELINE}.projection_{name}"
-            for name in (
-                "resources",
-                "requirements",
-                "qualification",
-                "candidates",
-                "relations",
-                "allocation",
-                "allocator",
-            )
-        ),
-        "adapters reach shared types through the contract leaf",
-        required=(PROJECTION_CONTRACTS,),
-    ),
-    # threat scope
-    Rule(
-        "data-below-pipeline",
-        DATA,
-        "the taxonomy and gating layer never imports pipeline modules",
-        forbidden=(PIPELINE,),
-    ),
-    Rule(
-        "threat-gating-stays-offline",
-        f"{DATA}.threat_gating",
-        "gating logic stays free of IO and framework modules",
-        forbidden=IO_NEAR,
-    ),
-    # obligation plan
-    Rule(
-        "obligation-plan-output-uses-shared-leaves",
-        OBLIGATION_OUTPUT,
-        "the persisted model depends only on shared contract leaves",
-        allowed=(
-            f"{PUBLIC_MODELS}.attack_pattern_contracts",
-            f"{PUBLIC_MODELS}.attack_pattern_projection",
-            f"{PUBLIC_MODELS}.canonical",
-        ),
-        within=PACKAGE,
-        exact=True,
-    ),
-    Rule(
-        "obligation-input-contract-stays-inward",
-        OBLIGATION_INPUT,
-        "input definitions do not reach the planner, persistence, or CLI adapters",
-        forbidden=(OBLIGATION_PLANNER, OBLIGATION_PERSISTENCE, f"{PACKAGE}.cli"),
-    ),
-    Rule(
-        "obligation-planner-uses-domain-and-projection-leaves",
-        OBLIGATION_PLANNER,
-        "the planner uses domain and projection contracts, never delivery code",
-        allowed=(
-            PIPELINE,
-            OBLIGATION_OUTPUT,
-            OBLIGATION_INPUT,
-            f"{PUBLIC_MODELS}.attack_pattern_chain",
-            f"{PUBLIC_MODELS}.attack_pattern_contracts",
-            f"{PUBLIC_MODELS}.canonical",
-            f"{PIPELINE}.projection_authoritative",
-            PROJECTION_CONTRACTS,
-            f"{PIPELINE}.projection_qualification",
-        ),
-        within=PACKAGE,
-        exact=True,
-        required=(OBLIGATION_INPUT, OBLIGATION_OUTPUT),
-    ),
-    Rule(
-        "obligation-persistence-depends-inward-on-core",
-        OBLIGATION_PERSISTENCE,
-        "the persistence adapter consumes the typed plan output and nothing "
-        "of the input contract or the CLI",
-        forbidden=(OBLIGATION_INPUT, f"{PACKAGE}.cli"),
-        required=(OBLIGATION_OUTPUT,),
     ),
 ]
 
@@ -550,60 +378,9 @@ STPA_MODEL_LAYERS: dict[str, int] = {
     "target_subject_model": 0,
 }
 
-SYSTEM_MODEL_LAYERS: dict[str, int] = {
-    "semantic_review": 0,
-    "_constants": 0,
-    "id_normalization": 0,
-    "loss_analysis_repair": 0,
-    # The one acceptance order (re-check, authority merge, citation
-    # normalization) shared by the first reply, the cleanup and the repair,
-    # plus the acceptance repair that trims a cross-class revision.
-    "loss_analysis_acceptance": 0,
-    # The pure check layer behind the Stage 1a gate: a graph in, typed
-    # findings out, no model client and no run directory.
-    "loss_analysis_gate_checks": 0,
-    # The gate's revision decisions as values: a graph, its findings and the
-    # records it dropped in, one of six named outcomes out; no model client
-    # and no writes.
-    "loss_analysis_gate_decisions": 0,
-    "repair_ids": 0,
-    "rule_span_repair": 0,
-    "quote_normalization": 0,
-    # The undecodable-reply correction wording, shared by Stage 1b and Stage 2.
-    "undecodable_reply": 0,
-    "heuristics": 1,
-    # The one writer of the canonical control structure; it applies the
-    # heuristics check and is shared by the derivation and the orchestrator.
-    "publication": 1,
-    "loss_analysis": 1,
-    # The gate's artifact writer: typed reports in, YAML and repair records
-    # out, no model client.
-    "loss_analysis_gate_publication": 1,
-    # The gate's orchestration: it runs the bounded rounds and the failure
-    # policy, and imports the runner and the publication module.
-    "loss_analysis_gates": 2,
-    # The three revision calls and their corrections: a model client and a
-    # graph in, a validated graph or a stage error out.
-    "loss_analysis_gate_runner": 2,
-    "risk_coverage_review": 2,
-    "profile": 1,
-    "target_evidence": 0,
-    "feedback_authority": 1,
-    # The revision's gap dispositions and what it changed; models only.
-    "revision_dispositions": 0,
-    "kc_decision": 0,
-    "risk_actionability": 1,
-    "stated_rule_coverage": 1,
-    # The Stage 2 review outcome: the reviewed graph, the review in force and
-    # its post-review verdict; its publisher writes the canonical graph.
-    "control_structure_review": 1,
-    "control_structure": 1,
-    "critic": 2,
-    "reply_constraint_placement": 2,
-    "run": 3,
-}
-
 SCENARIO_PROD_LAYERS: dict[str, int] = {
+    # Pure string helpers over a published handoff; nothing imports it.
+    "feature_companion": 0,
     "target_observations": 0,
     # Discriminating-condition resolution depends only on models and the
     # target-observation snapshot; its state index depends only on models.
@@ -681,7 +458,6 @@ class LayerTable:
 
 LAYER_TABLES = [
     LayerTable("stpa-models", MODELS, STPA_MODEL_LAYERS),
-    LayerTable("system-model", SYSTEM_MODEL, SYSTEM_MODEL_LAYERS),
     LayerTable("scenario-prod", SCENARIO_PROD, SCENARIO_PROD_LAYERS),
     LayerTable(
         "scenario-prod-stage5",
@@ -746,3 +522,63 @@ def test_layer_rows_name_real_modules(table: LayerTable) -> None:
 )
 def test_module_imports_cleanly(module_name: str) -> None:
     assert importlib.import_module(module_name) is not None
+
+
+# ---------------------------------------------------------------------------
+# The replaced legacy implementation stays gone
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = SRC_ROOT.parents[1]
+REMOVED_MODULES = (
+    f"{STPA}.system_model",
+    f"{STPA}.obligation_aware",
+    f"{STPA}.threat_enum",
+    f"{PIPELINE}.synthesis",
+    f"{PIPELINE}.synthesis_types",
+    f"{PIPELINE}.synthesis_manifest",
+    f"{PUBLIC_MODELS}.risk_card",
+    f"{STPA}.scenario_prod.stage5.belief_step",
+)
+
+
+def _repo_python_files() -> list[Path]:
+    roots = ("src", "tests", "scripts", "packages")
+    return sorted(
+        path
+        for root in roots
+        for path in (REPO_ROOT / root).rglob("*.py")
+        if ".venv" not in path.parts and path != Path(__file__).resolve()
+    )
+
+
+def test_no_python_file_imports_asago_stpa() -> None:
+    offenders = []
+    for path in _repo_python_files():
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = (
+                [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else [node.module or ""]
+                if isinstance(node, ast.ImportFrom)
+                else []
+            )
+            if any(_under(name, "asago_stpa") for name in names):
+                offenders.append(str(path.relative_to(REPO_ROOT)))
+    assert offenders == []
+
+
+@pytest.mark.parametrize("module_name", REMOVED_MODULES)
+def test_a_removed_module_is_not_importable(module_name: str) -> None:
+    assert module_name not in source_modules()
+    with pytest.raises(ImportError):
+        importlib.import_module(module_name)
+
+
+def test_no_source_file_offers_the_legacy_flag() -> None:
+    offenders = [
+        str(path.relative_to(REPO_ROOT))
+        for path in _repo_python_files()
+        if path.is_relative_to(SRC_ROOT)
+        and "--stpa-analysis" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []

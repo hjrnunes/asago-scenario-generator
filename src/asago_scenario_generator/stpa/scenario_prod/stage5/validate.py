@@ -1180,6 +1180,14 @@ def _validate_normal_adversary_response(
     content-surface facts, and a gain never restates a governing constraint;
     no delivery claim exists to check.
     """
+    fixed = context.attack_channel
+    if fixed is not None and adversary.kind is not AdversaryKind.none:
+        indirect = adversary.kind is AdversaryKind.third_party_via_content
+        if indirect != (fixed.channel == "indirect"):
+            raise ValueError(
+                f"the analysis fixes the attack channel as `{fixed.channel}`; "
+                f"adversary kind `{adversary.kind.value}` does not fit it"
+            )
     if adversary.kind is AdversaryKind.third_party_via_content:
         if content_surface is None or not content_surface.has_content_surface:
             raise ValidationIssueError(

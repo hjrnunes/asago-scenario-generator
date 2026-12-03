@@ -974,14 +974,12 @@ def test_context_factory_hashes_model_defaults_when_optional_collections_omitted
         mode="python",
         exclude={
             "context_digest",
-            "obligation_considerations",
             "reachable_capabilities",
         },
     )
 
     rebuilt = ScenarioGenerationContext.create(**payload)
 
-    assert rebuilt.obligation_considerations == ()
     assert rebuilt.reachable_capabilities == ()
 
 
@@ -1100,14 +1098,8 @@ def _finding(ica_id: str) -> dict:
             ),
             "does not govern a selected hazard",
         ),
-        (
-            lambda payload: payload.update(
-                obligation_considerations=(_finding("ICA-404"),)
-            ),
-            "does not reference the selected ICA",
-        ),
     ],
-    ids=["hazard-loss", "constraint-hazard", "finding-ica"],
+    ids=["hazard-loss", "constraint-hazard"],
 )
 def test_context_rejects_relationships_outside_the_selection(change, message) -> None:
     payload = _context().model_dump(mode="python", exclude={"context_digest"})
@@ -1115,12 +1107,3 @@ def test_context_rejects_relationships_outside_the_selection(change, message) ->
 
     with pytest.raises(ValidationError, match=message):
         ScenarioGenerationContext.create(**payload)
-
-
-def test_context_accepts_a_finding_on_the_selected_ica() -> None:
-    payload = _context().model_dump(mode="python", exclude={"context_digest"})
-    payload["obligation_considerations"] = (_finding(payload["ica"]["ica_id"]),)
-
-    context = ScenarioGenerationContext.create(**payload)
-
-    assert context.obligation_considerations[0].finding_ica_id == context.ica.ica_id
