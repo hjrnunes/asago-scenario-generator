@@ -30,8 +30,8 @@ analysis and 4 when nothing can be realised; the last two make no model call.
 - `router.py`, `ledger.py`: routing rules and the ledger. An adversarial
   branch is realised when a causal factor has `origin == "adversarial"` and a
   non-null adversary. Plain prose conditions are not deferred. Supervisory
-  state, principal messages, fault tokens, and structural environment-control
-  or software-flaw conditions are deferred with a stated reason. Every item
+  state, principal messages, fault tokens, and structural environment or
+  software-flaw failures are deferred with a stated reason. Every item
   appears in the ledger exactly once.
 - `channel.py`: the attack channel (direct or indirect), the actor role and
   the carrier operation, from the analysis. Stage 5 receives it as a fixed

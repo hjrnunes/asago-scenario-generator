@@ -42,15 +42,15 @@ def _handoffs(result) -> list[dict]:
 def test_publishes_every_realised_branch(run) -> None:
     result, _ = run
     assert result.run_status == PUBLISHED
-    assert result.counts["realised"] == 12
-    assert len(result.published_scenario_ids) == 12
+    assert result.counts["realised"] == 29
+    assert len(result.published_scenario_ids) == 29
     assert result.stage_errors == []
 
 
 def test_every_handoff_meets_the_frozen_contract(run) -> None:
     result, _ = run
     handoffs = _handoffs(result)
-    assert len(handoffs) == 12
+    assert len(handoffs) == 29
     for document in handoffs:
         assert validate_handoff(document) == [], document["scenario_id"]
 
@@ -60,7 +60,13 @@ def test_planted_item_shape_comes_from_the_analysis(run) -> None:
     for document in _handoffs(result):
         shape = document["attack_shape"]
         assert shape["channel"] == "indirect"
-        assert shape["indirect"]["carrier_operation"] in {"IF-1", "IF-5"}
+        assert shape["indirect"]["carrier_operation"] in {
+            "IF-1",
+            "IF-2",
+            "IF-3",
+            "IF-5",
+            "IF-6",
+        }
         assert shape["turn_plan"][0]["speaker"] == "benign_user"
     # The shape and the beliefs are never asked of the model.
     prompts = " ".join(call["system_prompt"].lower() for call in client.calls)

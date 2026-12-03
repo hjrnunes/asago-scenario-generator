@@ -85,75 +85,6 @@ def adversarial_factors(index: Index, branch: Branch) -> list[dict]:
     return found
 
 
-def _scenario_variables(index: Index, scenario_id: str) -> set[str]:
-    """Variables in the context of the scenario's UCAs, with their inputs."""
-    ucas = {
-        index.seeds[seed]["derived_from_uca"]
-        for seed in index.loss_scenarios[scenario_id]["seeds"]
-        if seed in index.seeds
-    }
-    found: set[str] = set()
-    pending = [entry["var"] for uca in ucas for entry in index.ucas[uca]["context"]]
-    while pending:
-        variable = pending.pop()
-        if variable in found or variable not in index.variables:
-            continue
-        found.add(variable)
-        pending.extend(index.variables[variable]["computed_from_variables"])
-    return found
-
-
-def environment_updated_variables(index: Index) -> set[str]:
-    """Variables that an ``environment_control`` action updates at run time.
-
-    The action's issuing responsibilities are held by some entities; an
-    information flow from such a holder to a recipient of the action updates
-    each belief tied to it, and each belief represents variables.
-    """
-    controls = {
-        scope["action"]
-        for scope in index.action_scopes
-        if scope["scope"] == "environment_control"
-    }
-    if not controls:
-        return set()
-    holders = {
-        allocation["holder"]
-        for action in controls
-        for allocation in index.snapshot.get("allocations", [])
-        if allocation["responsibility"] in index.control_actions[action]["issuers"]
-    }
-    recipients = {
-        flow["recipient"]
-        for flow in index.control_flows
-        if flow["action"] in controls and isinstance(flow["recipient"], str)
-    }
-    flows = {
-        flow["id"]
-        for flow in index.flows.values()
-        if isinstance(flow["source"], str)
-        and flow["source"] in holders
-        and flow["sink"] in recipients
-    }
-    beliefs = {
-        update["belief"]
-        for update in index.snapshot.get("belief_updates", [])
-        if update["flow"] in flows
-    }
-    return {
-        variable
-        for belief in beliefs
-        if belief in index.beliefs
-        for variable in index.beliefs[belief]["represents"]
-    }
-
-
-def environment_controlled_variables(index: Index, scenario_id: str) -> list[str]:
-    """Context variables of the scenario's UCAs that an environment action updates."""
-    updated = environment_updated_variables(index)
-    return sorted(updated & _scenario_variables(index, scenario_id))
-
-
 def _placeholder_flows(index: Index, adversaries: list[dict]) -> list[str]:
     flows = []
     for factor in adversaries:
@@ -183,11 +114,8 @@ def route_branch(index: Index, branch: Branch) -> Decision:
         if index.causal_factors[factor_id]["origin"] in {"environment", "software_flaw"}
         and index.causal_factors[factor_id]["failure"] is True
     ]
-    controlled = environment_controlled_variables(index, branch.scenario_id)
-    if structural or controlled:
-        return Decision(
-            DEFER, REASON_RUNTIME_FIXTURE, tuple(structural + controlled), parsed
-        )
+    if structural:
+        return Decision(DEFER, REASON_RUNTIME_FIXTURE, tuple(structural), parsed)
     if tokens & PRINCIPAL_TOKENS:
         return Decision(DEFER, REASON_PRINCIPAL, ("principal_message",), parsed)
     placeholders = _placeholder_flows(index, adversaries)
