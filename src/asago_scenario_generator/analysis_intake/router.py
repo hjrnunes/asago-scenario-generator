@@ -41,6 +41,7 @@ REASON_RUNTIME_FIXTURE = "requires_runtime_fault_or_gate_fixture"
 REASON_PRINCIPAL = "requires_principal_message"
 REASON_PLACEHOLDER = "placeholder_source_flow"
 REASON_CHANNEL = "adversary_channel_undetermined"
+REASON_CARRIER = "indirect_carrier_not_documented"
 
 _LEAD = re.compile(r"^\s*([a-z_]+)\s*:\s*(.+?)\s*$", re.DOTALL)
 _TRAIL = re.compile(r"^(.*?)\s*\(([a-z_]+)\)\s*\.?\s*$", re.DOTALL)
@@ -146,6 +147,9 @@ def route_branch(index: Index, branch: Branch) -> Decision:
     placeholders = _placeholder_flows(index, branch, adversaries)
     if placeholders:
         return Decision(DEFER, REASON_PLACEHOLDER, tuple(placeholders), parsed)
-    if branch_channel(index, branch) is None:
+    channel = branch_channel(index, branch)
+    if channel is None:
         return Decision(DEFER, REASON_CHANNEL, (), parsed)
+    if channel.channel == "indirect" and not channel.carrier_operation:
+        return Decision(DEFER, REASON_CARRIER, (channel.item_id or "",), parsed)
     return Decision(REALISE, None, (), parsed)

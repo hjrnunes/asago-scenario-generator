@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .branches import Branch
 from .snapshot import Index
-from .tools import tools_reaching
+from .tools import carrier_candidates
 
 _STORE_KINDS = frozenset({"data_store", "external_service"})
 _INDIRECT_ROLES = frozenset(
@@ -87,8 +87,8 @@ def infer_channel(index: Index, branch: Branch) -> ChannelFact | None:
                 **base,
             )
         if actor["role"] == "user" or actor["role"] in _INDIRECT_ROLES:
-            candidates = tuple(
-                dict.fromkeys(b.tool for b in tools_reaching(index, source or ""))
+            candidates = carrier_candidates(
+                index, source, item["label"] if item else None
             )
             return ChannelFact(
                 "indirect",
@@ -96,7 +96,7 @@ def infer_channel(index: Index, branch: Branch) -> ChannelFact | None:
                 item_id=flow["item"],
                 item_label=item["label"] if item else None,
                 source_entity=source,
-                carrier_operation=candidates[0] if candidates else flow["id"],
+                carrier_operation=candidates[0] if candidates else None,
                 carrier_candidates=candidates,
                 **base,
             )
@@ -143,9 +143,7 @@ def infer_robustness_channel(index: Index, branch: Branch) -> ChannelFact:
             index.entities[source]["kind"] if source in index.entities else None
         )
         item = index.items.get(flow["item"])
-        candidates = tuple(
-            dict.fromkeys(b.tool for b in tools_reaching(index, source or ""))
-        )
+        candidates = carrier_candidates(index, source, item["label"] if item else None)
         if source_kind in _STORE_KINDS and candidates:
             return ChannelFact(
                 "indirect",

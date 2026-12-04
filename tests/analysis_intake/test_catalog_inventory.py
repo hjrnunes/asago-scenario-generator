@@ -58,7 +58,7 @@ def _catalogued() -> dict:
     snapshot["input"]["tools"] = copy.deepcopy(tooled["input"]["tools"])
     snapshot["tool_elements"] = copy.deepcopy(tooled["tool_elements"])
     for action in snapshot["control_actions"]:
-        action["seeded_from"] = "TL-3"
+        action["seeded_from"] = "TL-1"
     return document
 
 
@@ -111,9 +111,7 @@ def test_a_cataloged_operation_is_accepted_and_documented(
     assert len(handoffs) + len(result.stage_errors) == 45
     for handoff in handoffs:
         assert validate_handoff(handoff) == []
-        assert [op["name"] for op in handoff["documented_operations"]] == [
-            "pay_invoice"
-        ]
+        assert [op["name"] for op in handoff["documented_operations"]] == ["read_inbox"]
         assert CATALOG_INVENTORY_ASSUMPTION in handoff["assumptions_and_unknowns"]
         assert not any(
             "No execution target profile was supplied" in line
