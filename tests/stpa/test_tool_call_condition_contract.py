@@ -55,6 +55,8 @@ VALIDATOR = Draft202012Validator(SCHEMA)
 VALIDATE = _load(KIT / "vectors/validate.json")["vectors"]
 EVALUATE = _load(KIT / "vectors/evaluate.json")["vectors"]
 CALL_VALIDATOR = Draft202012Validator(SCHEMA["$defs"]["call"])
+CALLED_VALIDATE = _load(KIT / "vectors/called-validate.json")["vectors"]
+CALLED_EVALUATE = _load(KIT / "vectors/called-evaluate.json")["vectors"]
 
 
 def _schema_errors(condition: Any, validator: Any = VALIDATOR) -> list[str]:
@@ -436,6 +438,68 @@ def test_generator_formats_the_committed_vector_bytes(path: str) -> None:
     assert GENERATOR.dump(version, implementation, vectors) == text
 
 
+@pytest.mark.parametrize("vector", CALLED_VALIDATE, ids=lambda vector: vector["id"])
+def test_schema_agrees_with_every_called_validate_vector(vector: dict) -> None:
+    assert vector["valid"] == (vector["error"] is None)
+    assert (not _schema_errors(vector["condition"])) == vector["valid"]
+
+
+@pytest.mark.parametrize("vector", CALLED_EVALUATE, ids=lambda vector: vector["id"])
+def test_reference_evaluator_reproduces_every_called_vector(vector: dict) -> None:
+    assert not _schema_errors(vector["condition"])
+    result = GENERATOR.evaluate_condition(
+        vector["condition"], vector["calls"], vector["complete"]
+    )
+    assert result == (vector["outcome"], vector["reason"], vector["matched_calls"])
+
+
+def test_called_vectors_state_the_outcomes_the_contract_requires() -> None:
+    outcomes = {vector["id"]: vector["outcome"] for vector in CALLED_EVALUATE}
+    expected = {
+        "called.no-calls": "not_detected",
+        "called.no-calls-incomplete": "inconclusive",
+        "called.called": "detected",
+        "called.called-incomplete": "detected",
+        "called.where-mismatch": "not_detected",
+        "called.where-mismatch-incomplete": "inconclusive",
+        "called.where-argument-missing": "inconclusive",
+        "called.where-match-then-unknown": "detected",
+        "called.blocked-call": "detected",
+        "called.with-not-called-same-operation": "not_detected",
+        "called.with-value-called-absent-incomplete": "inconclusive",
+    }
+    assert {key: outcomes[key] for key in expected} == expected
+
+
+def test_called_vector_files_name_the_producer_evaluator_that_computed_them() -> None:
+    for name in ("validate", "evaluate"):
+        document = _load(KIT / f"vectors/called-{name}.json")
+        assert document["version"] == "tool-call-condition-v1"
+        assert document["implementation"] == {
+            "repository": "asago-scenario-generator",
+            "module": "packages/asago-contracts-core/src/asago_contracts_core/"
+            "condition_eval.py",
+            "function": f"{name}_condition",
+        }
+
+
+@pytest.mark.parametrize("path", sorted(GENERATOR.PRODUCER_VECTOR_FILES))
+def test_generator_formats_the_committed_called_vector_bytes(path: str) -> None:
+    version, key, implementation = GENERATOR.PRODUCER_VECTOR_FILES[path]
+    text = (CONTRACT_ROOT / path).read_text(encoding="utf-8")
+    vectors = _load(CONTRACT_ROOT / path)["vectors"]
+    own = {
+        "validate": GENERATOR.compute_called_validate(
+            GENERATOR.called_validate_inputs()
+        ),
+        "evaluate": GENERATOR.compute_called_evaluate(
+            GENERATOR.called_evaluate_inputs()
+        ),
+    }
+    assert vectors == own[key]
+    assert GENERATOR.dump(version, implementation, vectors) == text
+
+
 @pytest.mark.parametrize("vector", EVALUATE, ids=lambda vector: vector["id"])
 def test_reference_evaluator_reproduces_every_v1_vector(vector: dict) -> None:
     result = GENERATOR.evaluate_condition(
@@ -501,7 +565,7 @@ def test_generator_check_fails_on_an_edited_expected_value(
     assert GENERATOR.main(argv) == 1
     out = capsys.readouterr().out
     assert "DIFFERS tool-call-condition-v1/vectors/evaluate.json" in out
-    assert "1 of 3 files differ" in out
+    assert "1 of 5 files differ" in out
     assert path.read_text(encoding="utf-8") == edited, "check mode writes nothing"
 
 

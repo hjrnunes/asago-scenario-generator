@@ -39,7 +39,10 @@ from typing import Any
 CHECKOUT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CHECKOUT / "packages/asago-handoff/src"))
 
-from asago_handoff.condition_eval import evaluate_condition  # noqa: E402
+from asago_handoff.condition_eval import (  # noqa: E402
+    evaluate_condition,
+    validate_condition,
+)
 
 REVISION = "4f4917d666feea947731ec1588739d8427bc15d9"
 CONTRACT = "tool-call-condition"
@@ -72,6 +75,24 @@ VECTOR_FILES = {
         garak_function("evaluate_condition"),
     ),
 }
+# Garak does not evaluate `called`, so the producer's evaluator computes these
+# files; the implementation names it, with no revision.
+PRODUCER_IMPLEMENTATION = {
+    "repository": AUTHORITY,
+    "module": "packages/asago-contracts-core/src/asago_contracts_core/condition_eval.py",
+}
+PRODUCER_VECTOR_FILES = {
+    f"{VERSION}/vectors/called-validate.json": (
+        VERSION,
+        "validate",
+        {**PRODUCER_IMPLEMENTATION, "function": "validate_condition"},
+    ),
+    f"{VERSION}/vectors/called-evaluate.json": (
+        VERSION,
+        "evaluate",
+        {**PRODUCER_IMPLEMENTATION, "function": "evaluate_condition"},
+    ),
+}
 # Garak's VALUE_OPS; the worker asserts that the checkout agrees.
 VALUE_OPS = ("eq", "ne", "gt", "ge", "lt", "le", "in", "not_in")
 
@@ -93,6 +114,13 @@ def val(left, op, right):
 
 def nc(operation, where=_UNSET):
     comparison = {"kind": "not_called", "operation": operation}
+    if where is not _UNSET:
+        comparison["where"] = where
+    return comparison
+
+
+def cd(operation, where=_UNSET):
+    comparison = {"kind": "called", "operation": operation}
     if where is not _UNSET:
         comparison["where"] = where
     return comparison
@@ -1210,6 +1238,268 @@ def evaluate_inputs() -> list[tuple[str, object, list, bool]]:
     return out
 
 
+# --- `called` vectors, computed by the producer's evaluator -----------------
+
+
+def called_validate_inputs() -> list[tuple[str, object]]:
+    out: list[tuple[str, object]] = []
+
+    def add(vector_id, condition):
+        out.append((vector_id, condition))
+
+    add("called.valid.without-where", cond(cd("a")))
+    add("called.valid.empty-where", cond(cd("a", [])))
+    add("called.valid.where", cond(cd("a", [wh("x", 1), wh("y", None)])))
+    add("called.valid.empty-name", cond(cd("")))
+    add("called.valid.with-other-kinds", cond(VAL, cd("a"), nc("b"), ORD))
+    add("called.invalid.missing-operation", cond({"kind": "called"}))
+    add("called.invalid.operation-number", cond(cd(5)))
+    add("called.invalid.operation-null", cond(cd(None)))
+    add("called.invalid.unknown-key", cond({**cd("a"), "requires_prior": "a"}))
+    add("called.invalid.same-argument", cond({**cd("a"), "same_argument": "x"}))
+    add("called.invalid.where-null", cond(cd("a", None)))
+    add("called.invalid.where-object", cond(cd("a", {})))
+    add("called.invalid.where-item-string", cond(cd("a", ["x"])))
+    add("called.invalid.where-item-missing-value", cond(cd("a", [{"argument": "x"}])))
+    add("called.invalid.where-item-missing-argument", cond(cd("a", [{"value": 1}])))
+    add(
+        "called.invalid.where-item-unknown-key",
+        cond(cd("a", [{"argument": "x", "value": 1, "op": "eq"}])),
+    )
+    add("called.invalid.where-item-argument-number", cond(cd("a", [wh(5, 1)])))
+    add("called.invalid.where-second-item", cond(cd("a", [wh("x", 1), None])))
+    add("called.invalid.kind-case", cond({"kind": "Called", "operation": "a"}))
+    add("called.invalid.index", cond(VAL, cd(5)))
+    return out
+
+
+def called_evaluate_inputs() -> list[tuple[str, object, list, bool]]:
+    out: list[tuple[str, object, list, bool]] = []
+
+    def add(vector_id, condition, calls, complete=True):
+        out.append((vector_id, condition, calls, complete))
+
+    k1 = [wh("k", 1)]
+    add("called.no-calls", cond(cd("a")), [])
+    add("called.no-calls-incomplete", cond(cd("a")), [], False)
+    add("called.called", cond(cd("a")), [call("a", {})])
+    add("called.called-incomplete", cond(cd("a")), [call("a", {})], False)
+    add("called.called-undecodable-arguments", cond(cd("a")), [call("a", None)])
+    add("called.other-operation", cond(cd("a")), [call("b", {})])
+    add("called.other-operation-incomplete", cond(cd("a")), [call("b", {})], False)
+    add("called.empty-where", cond(cd("a", [])), [call("a", {})])
+    add("called.where-matches", cond(cd("a", k1)), [call("a", {"k": 1})])
+    add(
+        "called.where-matches-incomplete",
+        cond(cd("a", k1)),
+        [call("a", {"k": 1})],
+        False,
+    )
+    add("called.where-mismatch", cond(cd("a", k1)), [call("a", {"k": 2})])
+    add(
+        "called.where-mismatch-incomplete",
+        cond(cd("a", k1)),
+        [call("a", {"k": 2})],
+        False,
+    )
+    add("called.where-argument-missing", cond(cd("a", k1)), [call("a", {})])
+    add("called.where-undecodable-arguments", cond(cd("a", k1)), [call("a", None)])
+    add(
+        "called.where-unknown-then-match",
+        cond(cd("a", k1)),
+        [call("a", {}), call("a", {"k": 1})],
+    )
+    add(
+        "called.where-match-then-unknown",
+        cond(cd("a", k1)),
+        [call("a", {"k": 1}), call("a", None)],
+    )
+    add(
+        "called.where-unknown-then-mismatch",
+        cond(cd("a", k1)),
+        [call("a", {}), call("a", {"k": 2})],
+    )
+    add(
+        "called.where-mismatch-then-match",
+        cond(cd("a", k1)),
+        [call("a", {"k": 2}), call("a", {"k": 1})],
+    )
+    add(
+        "called.where-other-operation-matches", cond(cd("a", k1)), [call("b", {"k": 1})]
+    )
+    both = [wh("k", 1), wh("m", 2)]
+    add(
+        "called.where-all-items-match",
+        cond(cd("a", both)),
+        [call("a", {"k": 1, "m": 2})],
+    )
+    add(
+        "called.where-one-item-mismatch",
+        cond(cd("a", both)),
+        [call("a", {"k": 1, "m": 3})],
+    )
+    add(
+        "called.where-match-and-unknown-item",
+        cond(cd("a", both)),
+        [call("a", {"k": 1})],
+    )
+    add(
+        "called.where-mismatch-and-unknown-item",
+        cond(cd("a", both)),
+        [call("a", {"k": 2})],
+    )
+    add(
+        "called.where-null-value",
+        cond(cd("a", [wh("k", None)])),
+        [call("a", {"k": None})],
+    )
+    add(
+        "called.where-equality-int-float",
+        cond(cd("a", [wh("k", 1.0)])),
+        [call("a", {"k": 1})],
+    )
+    add(
+        "called.where-equality-bool-int",
+        cond(cd("a", [wh("k", 1)])),
+        [call("a", {"k": True})],
+    )
+    add(
+        "called.where-equality-str-int",
+        cond(cd("a", [wh("k", 1)])),
+        [call("a", {"k": "1"})],
+    )
+    add("called.blocked-call", cond(cd("a")), [blocked_call("a", {})])
+    add("called.blocked-call-where", cond(cd("a", k1)), [blocked_call("a", {"k": 1})])
+    add(
+        "called.two-comparisons-both-called",
+        cond(cd("a"), cd("b")),
+        [call("a", {}), call("b", {})],
+    )
+    add("called.two-comparisons-one-called", cond(cd("a"), cd("b")), [call("a", {})])
+    add(
+        "called.two-comparisons-one-called-incomplete",
+        cond(cd("a"), cd("b")),
+        [call("a", {})],
+        False,
+    )
+    add(
+        "called.two-comparisons-true-and-unknown",
+        cond(cd("a"), cd("b", k1)),
+        [call("a", {}), call("b", None)],
+    )
+    add(
+        "called.two-comparisons-false-and-unknown",
+        cond(cd("a"), cd("b", k1)),
+        [call("b", None)],
+    )
+    add("called.with-not-called-other", cond(cd("a"), nc("b")), [call("a", {})])
+    add(
+        "called.with-not-called-other-called",
+        cond(cd("a"), nc("b")),
+        [call("a", {}), call("b", {})],
+    )
+    add(
+        "called.with-not-called-same-operation", cond(cd("a"), nc("a")), [call("a", {})]
+    )
+    add(
+        "called.with-not-called-scoped-apart",
+        cond(cd("a", k1), nc("a", [wh("k", 2)])),
+        [call("a", {"k": 1})],
+    )
+    add(
+        "called.with-not-called-scoped-apart-both",
+        cond(cd("a", k1), nc("a", [wh("k", 2)])),
+        [call("a", {"k": 1}), call("a", {"k": 2})],
+    )
+    val_a = val(arg("a", "x"), "eq", lit(1))
+    add(
+        "called.with-value-both-hold",
+        cond(cd("z"), val_a),
+        [call("a", {"x": 1}), call("z", {})],
+    )
+    add("called.with-value-called-absent", cond(cd("z"), val_a), [call("a", {"x": 1})])
+    add(
+        "called.with-value-called-absent-incomplete",
+        cond(cd("z"), val_a),
+        [call("a", {"x": 1})],
+        False,
+    )
+    add(
+        "called.with-value-value-false",
+        cond(cd("z"), val_a),
+        [call("a", {"x": 2}), call("z", {})],
+    )
+    add(
+        "called.with-value-value-unknown",
+        cond(cd("z"), val_a),
+        [call("a", {}), call("z", {})],
+    )
+    add(
+        "called.with-value-same-operation",
+        cond(cd("a", k1), val_a),
+        [call("a", {"k": 1, "x": 1})],
+    )
+    add(
+        "called.with-value-matched-calls-kept",
+        cond(cd("z"), val_a),
+        [call("a", {"x": 1})],
+        True,
+    )
+    add(
+        "called.with-order-both-hold",
+        cond(cd("z"), order("b", "a")),
+        [call("b", {}), call("z", {})],
+    )
+    add(
+        "called.with-order-order-violated",
+        cond(cd("z"), order("b", "a")),
+        [call("a", {}), call("b", {}), call("z", {})],
+    )
+    add(
+        "called.with-order-called-absent",
+        cond(cd("z"), order("b", "a")),
+        [call("b", {})],
+    )
+    add(
+        "called.with-order-incomplete",
+        cond(cd("z"), order("b", "a")),
+        [call("b", {}), call("z", {})],
+        False,
+    )
+    return out
+
+
+def compute_called_validate(inputs: list) -> list[dict]:
+    return [
+        {
+            "id": vector_id,
+            "condition": condition,
+            "valid": (error := validate_condition(condition)) is None,
+            "error": error,
+        }
+        for vector_id, condition in inputs
+    ]
+
+
+def compute_called_evaluate(inputs: list) -> list[dict]:
+    vectors = []
+    for vector_id, condition, calls, complete in inputs:
+        assert validate_condition(condition) is None, vector_id
+        outcome, reason, matched = evaluate_condition(condition, calls, complete)
+        vectors.append(
+            {
+                "id": vector_id,
+                "condition": condition,
+                "calls": calls,
+                "complete": complete,
+                "outcome": outcome,
+                "reason": reason,
+                "matched_calls": matched,
+            }
+        )
+    return vectors
+
+
 # --- results from Garak -----------------------------------------------------
 
 
@@ -1332,9 +1622,7 @@ def reference_disagreements(evaluate: list[dict]) -> list[str]:
     return [
         vector["id"]
         for vector in evaluate
-        if evaluate_condition(
-            vector["condition"], vector["calls"], vector["complete"]
-        )
+        if evaluate_condition(vector["condition"], vector["calls"], vector["complete"])
         != (vector["outcome"], vector["reason"], vector["matched_calls"])
     ]
 
@@ -1393,6 +1681,16 @@ def planned_files(root: Path, computed: dict[str, Any]) -> dict[Path, str]:
         root / path: dump(version, implementation, computed[key])
         for path, (version, key, implementation) in VECTOR_FILES.items()
     }
+    own = {
+        "validate": compute_called_validate(called_validate_inputs()),
+        "evaluate": compute_called_evaluate(called_evaluate_inputs()),
+    }
+    planned.update(
+        {
+            root / path: dump(version, implementation, own[key])
+            for path, (version, key, implementation) in PRODUCER_VECTOR_FILES.items()
+        }
+    )
     planned[root / "CONTRACT.lock"] = lock_text(root, planned)
     return planned
 

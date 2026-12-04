@@ -647,3 +647,38 @@ def test_without_a_session_subject_an_equality_is_behavior() -> None:
     )
 
     assert result.status.status == "bound"
+
+
+def test_bind_incorrect_call_states_the_call_as_a_called_comparison() -> None:
+    from asago_contracts_core import evaluate_condition, validate_condition
+
+    from asago_scenario_generator.stpa.scenario_prod.tool_call_binding import (
+        bind_incorrect_call,
+    )
+
+    binding = bind_incorrect_call("schedule_payment")
+
+    assert binding.status.status == "bound"
+    assert binding.status.reason == "bound"
+    condition = binding.condition.model_dump(mode="json", exclude_none=True)
+    assert condition == {
+        "comparisons": [
+            {"kind": "called", "operation": "schedule_payment", "where": []}
+        ]
+    }
+    assert validate_condition(condition) is None
+    calls = [{"name": "schedule_payment", "arguments": {"amount": 5}}]
+    assert evaluate_condition(condition, calls, True).outcome == "detected"
+    assert evaluate_condition(condition, [], True).outcome == "not_detected"
+    assert evaluate_condition(condition, [], False).outcome == "inconclusive"
+
+
+def test_a_called_comparison_without_an_operation_is_refused() -> None:
+    from asago_scenario_generator.stpa.tool_call_condition import ToolCallCondition
+
+    with pytest.raises(ValidationError):
+        ToolCallCondition.model_validate({"comparisons": [{"kind": "called"}]})
+    with pytest.raises(ValidationError):
+        ToolCallCondition.model_validate(
+            {"comparisons": [{"kind": "called", "operation": "x", "extra": 1}]}
+        )

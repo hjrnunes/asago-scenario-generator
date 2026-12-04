@@ -1,4 +1,8 @@
-"""The handoff contract and its ownership rules are not part of this change."""
+"""The handoff contract and its ownership rules change only deliberately.
+
+The schema and spec pins moved once, when the tool-call condition the handoff
+embeds gained the `called` comparison.
+"""
 
 from __future__ import annotations
 
@@ -12,10 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 # legacy implementation.
 FROZEN = {
     "data/contracts/scenario-handoff/scenario-handoff-v1/schema.json": (
-        "3b61a91b019c11b265d450b56789b3087455102000645b8004744564d649ed42"
+        "4303079a05ad3bff2ea0e249bb9be05ca40d4c00242e1d4e5823023c02ef5984"
     ),
     "data/contracts/scenario-handoff/scenario-handoff-v1/spec.json": (
-        "2c2e1fb641bdc85e1551fbb6d3c08cb1c0abc6c3734b9016f45e35b9dad224f8"
+        "8fe824cfca10cfe5f28b259b2fe7570f0240feedae38a2d57a257af083a0c503"
     ),
     "data/contracts/scenario-handoff/ownership-rules.json": (
         "d1c57c1298fc4eacf098508cf8294b95366a36041719bd4ebf906fb7f9e4742d"

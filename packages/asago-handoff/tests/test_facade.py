@@ -63,3 +63,14 @@ def test_the_old_name_runs_the_authority_kits_conformance_cases() -> None:
 
     assert len(results) == 35
     assert [result.case.path for result in results if not result.passed] == []
+
+
+def test_the_facade_evaluates_a_called_comparison() -> None:
+    condition = {"comparisons": [{"kind": "called", "operation": "pay"}]}
+    assert condition_eval.validate_condition(condition) is None
+    outcome = condition_eval.evaluate_condition
+    assert outcome(condition, [{"name": "pay", "arguments": {}}], False).outcome == (
+        "detected"
+    )
+    assert outcome(condition, [], True).outcome == "not_detected"
+    assert outcome(condition, [], False).outcome == "inconclusive"

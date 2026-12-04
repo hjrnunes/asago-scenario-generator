@@ -2321,6 +2321,35 @@
       "title": "ToolCallArgumentOperand",
       "type": "object"
     },
+    "ToolCallCalledComparison": {
+      "additionalProperties": false,
+      "description": "Some call to ``operation`` has arguments that match every ``where`` item.",
+      "properties": {
+        "kind": {
+          "const": "called",
+          "title": "Kind",
+          "type": "string"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "where": {
+          "items": {
+            "$ref": "#/$defs/ToolCallWhere"
+          },
+          "title": "Where",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "operation"
+      ],
+      "title": "ToolCallCalledComparison",
+      "type": "object"
+    },
     "ToolCallCondition": {
       "additionalProperties": false,
       "description": "Every comparison must hold for the condition to hold.",
@@ -2329,6 +2358,7 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "called": "#/$defs/ToolCallCalledComparison",
                 "not_called": "#/$defs/ToolCallNotCalledComparison",
                 "order": "#/$defs/ToolCallOrderComparison",
                 "value": "#/$defs/ToolCallValueComparison"
@@ -2341,6 +2371,9 @@
               },
               {
                 "$ref": "#/$defs/ToolCallNotCalledComparison"
+              },
+              {
+                "$ref": "#/$defs/ToolCallCalledComparison"
               },
               {
                 "$ref": "#/$defs/ToolCallOrderComparison"
@@ -2558,7 +2591,7 @@
     },
     "ToolCallWhere": {
       "additionalProperties": false,
-      "description": "One argument equality that scopes a ``not_called`` comparison.",
+      "description": "One argument equality that scopes a ``not_called`` or ``called`` comparison.",
       "properties": {
         "argument": {
           "minLength": 1,

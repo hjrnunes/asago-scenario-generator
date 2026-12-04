@@ -691,11 +691,12 @@ _ROUTE_NOTES = {
     ),
 }
 _DERIVED_NOTE = (
-    "the failure call is a missing call of {operation}, an operation the "
+    "the failure call is {call_kind} of {operation}, an operation the "
     "target records, so the command_attempt claim stays observable and the "
     "scenario is published with the tool-call condition code derived from "
-    "it, not_called({operation})."
+    "it, {kind}({operation})."
 )
+_DERIVED_CALL_KINDS = {"not_called": "a missing call", "called": "an incorrect call"}
 
 
 def _condition_omitted_reason(
@@ -718,7 +719,11 @@ def _condition_omitted_reason(
         note = _ROUTE_NOTES[route]
     else:
         [comparison] = derived.condition.comparisons
-        note = _DERIVED_NOTE.format(operation=comparison.operation)
+        note = _DERIVED_NOTE.format(
+            call_kind=_DERIVED_CALL_KINDS[comparison.kind],
+            kind=comparison.kind,
+            operation=comparison.operation,
+        )
     return (
         f"The discriminating condition failed validation after {spent} "
         f"({_condition_failure_code(issues)}); {note}"
