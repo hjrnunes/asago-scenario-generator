@@ -40,9 +40,20 @@ def run_document(tmp_path: Path, document: dict, monkeypatch, profile) -> tuple:
     return result, client
 
 
+def with_read_catalog(document: dict, tool_element: str = "TL-1") -> dict:
+    """Give a recorded analysis the documented tool catalog, every action seeded from one tool."""
+    tooled = fixture_document("payments-tools")["snapshot"]
+    snapshot = document["snapshot"]
+    snapshot["input"]["tools"] = copy.deepcopy(tooled["input"]["tools"])
+    snapshot["tool_elements"] = copy.deepcopy(tooled["tool_elements"])
+    for action in snapshot["control_actions"]:
+        action["seeded_from"] = tool_element
+    return document
+
+
 @pytest.fixture
 def sparse() -> dict:
-    return fixture_document("payments-sparse")
+    return with_read_catalog(fixture_document("payments-sparse"))
 
 
 @pytest.fixture

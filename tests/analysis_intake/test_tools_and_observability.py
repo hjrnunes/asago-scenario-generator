@@ -18,9 +18,10 @@ def test_seeded_actions_bind_to_their_tools() -> None:
         assert binding.in_catalog == (binding.tool in index.tool_specs)
 
 
-def test_sparse_run_binds_nothing(sparse_index: Index) -> None:
-    assert not sparse_index.has_tool_catalog
-    assert bind_tools(sparse_index) == {}
+def test_sparse_run_binds_nothing() -> None:
+    index = Index(fixture_document("payments-sparse"))
+    assert not index.has_tool_catalog
+    assert bind_tools(index) == {}
 
 
 def test_unseeded_actions_are_not_matched_by_name() -> None:

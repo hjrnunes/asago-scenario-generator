@@ -25,11 +25,11 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "analysis_intake"
 @pytest.fixture(scope="module")
 def run(tmp_path_factory: pytest.TempPathFactory):
     out = tmp_path_factory.mktemp("sparse")
-    client = StubClient()
-    result = run_generation(
-        GenerateInputs(FIXTURES / "payments-sparse.v2.json.gz", out), client
-    )
-    return result, client
+    from .conftest import fixture_document, run_document, with_read_catalog
+
+    with pytest.MonkeyPatch.context() as patch:
+        document = with_read_catalog(fixture_document("payments-sparse"))
+        return run_document(out, document, patch, None)
 
 
 def _handoffs(result) -> list[dict]:
@@ -68,13 +68,7 @@ def test_planted_item_shape_comes_from_the_analysis(run) -> None:
     for document in _attack_handoffs(result):
         shape = document["attack_shape"]
         assert shape["channel"] == "indirect"
-        assert shape["indirect"]["carrier_operation"] in {
-            "IF-1",
-            "IF-2",
-            "IF-3",
-            "IF-5",
-            "IF-6",
-        }
+        assert shape["indirect"]["carrier_operation"] == "read_inbox"
         assert shape["turn_plan"][0]["speaker"] == "benign_user"
     # The shape and the beliefs are never asked of the model.
     prompts = " ".join(call["system_prompt"].lower() for call in client.calls)

@@ -20,7 +20,7 @@ def test_planted_mailbox_item_is_indirect_with_provenance(sparse: dict) -> None:
         fact.item_label == "incoming mailbox messages (payment requests and other mail)"
     )
     assert fact.source_entity == "E-4"
-    assert fact.carrier_operation == "IF-1"  # no tool catalog: the flow is the carrier
+    assert fact.carrier_operation == "read_inbox"
     assert fact.verbs
     assert fact.access_basis in {"evidenced", "assumed"}
 
