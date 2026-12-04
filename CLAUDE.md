@@ -113,7 +113,6 @@ with unit tests under `tests/` and prompt text with rows in
   - Stage 5 sends its concise retry after a stop at the completion cap and
     its condition correction. Narration and model Gherkin each earn one
     correction.
-  - Target realization runs its inventory correction once.
   - `docs/architecture/model-reasks.md` lists each re-ask with its trigger,
     what it sends, its bound and its fallback. Keep it current when you
     change one.

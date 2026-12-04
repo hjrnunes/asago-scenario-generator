@@ -144,8 +144,7 @@ def test_published_handoff_carries_the_provenance_the_analysis_computed(run) -> 
 def test_a_seed_the_catalog_does_not_list_stays_visible(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from . import test_target_fallback as fallback
-    from .conftest import fixture_document
+    from .conftest import fixture_document, run_document
 
     document = fixture_document("payments-sparse")
     snapshot = document["snapshot"]
@@ -154,7 +153,7 @@ def test_a_seed_the_catalog_does_not_list_stays_visible(
     ]
     for action in snapshot["control_actions"]:
         action["seeded_from"] = "TL-1"
-    result, _ = fallback._run(tmp_path, document, monkeypatch, None)
+    result, _ = run_document(tmp_path, document, monkeypatch, None)
     handoffs = _handoffs(result)
     assert handoffs
     for handoff in handoffs:

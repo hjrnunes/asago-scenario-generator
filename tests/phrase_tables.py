@@ -42,9 +42,6 @@ from asago_scenario_generator.models.target_realization import (
     TargetOperationReference,
 )
 from asago_scenario_generator.stpa.infra.templates import TemplateLoader
-from asago_scenario_generator.stpa.target_realization.provider import (
-    PROMPTS_DIR as TARGET_REALIZATION_PROMPTS_DIR,
-)
 from asago_scenario_generator.stpa.observation_contract import (
     default_observation_contract,
 )
@@ -101,8 +98,7 @@ from tests.stpa.test_stage5_condition_operation_inventory import (
 
 PHRASES_DIR = Path(__file__).with_name("phrases")
 KINDS = ("required", "once", "forbidden", "ordered")
-# The conflict review pilot is a research script with its own prompts.
-PROMPT_DIRS = (STAGE5_PROMPTS_DIR, TARGET_REALIZATION_PROMPTS_DIR)
+PROMPT_DIRS = (STAGE5_PROMPTS_DIR,)
 # Requests built in Python, each pinned by the table of the same name.
 REQUESTS = (
     "stage5_condition_correction",
@@ -228,14 +224,6 @@ def _cited_context_row() -> object:
 
 # Each obligation-aware case calls the builder a request uses and names the
 # templates of the (system, user) pair it returns.
-
-
-def _target_realization(**variables: object) -> Callable[[str], str]:
-    def render(template: str) -> str:
-        loader = TemplateLoader(TARGET_REALIZATION_PROMPTS_DIR)
-        return loader.render_prompt(template, **variables)
-
-    return render
 
 
 def _stage5(
@@ -405,7 +393,6 @@ def _stage5_request_schema(request: str) -> str:
 
 # A case renders one template; the table that names it supplies the template.
 CASES: dict[str, Callable[[str], str]] = {
-    "no-target-variables": _target_realization(),
     "target-blind": _stage5(dict),
     "operation": _stage5(lambda: {"target_operation": _target_operation()}),
     "observations": _stage5(lambda: {"target_observations": _record_observations()}),

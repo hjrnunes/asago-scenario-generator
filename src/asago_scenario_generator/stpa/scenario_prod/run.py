@@ -43,10 +43,6 @@ from asago_scenario_generator.stpa.infra.templates import (
     hash_prompt_templates,
 )
 from asago_scenario_generator.models.capability_profile import CapabilityProfile
-from asago_scenario_generator.models.target_realization import (
-    TargetOperationObservation,
-    TargetRealizationResult,
-)
 from asago_scenario_generator.stpa.infra.yaml_io import write_yaml
 from asago_scenario_generator.stpa.models.control_structure import ControlStructure
 from asago_scenario_generator.stpa.models.enriched_threat_set import EnrichedThreatSet
@@ -104,7 +100,6 @@ from .stage5.shape_step import (
     observed_operation_names,
 )
 from .context import build_scenario_generation_context
-from .realized_operation import realized_operation
 from .condition_check import build_condition_universe
 from .presentation import render_scenario_presentation
 from .attack_path import attack_path_errors, reduce_to_attack_path
@@ -262,7 +257,6 @@ def run_sp3(
     temperature: float | None = None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None = None,
     execution_target_profile: ExecutionTargetProfile | None = None,
-    target_realization: TargetRealizationResult | None = None,
     target_observations: TargetObservationSnapshot | None = None,
     observation_contract: ObservationContract | None = None,
     enriched_operations: Mapping[str, str] | None = None,
@@ -306,9 +300,6 @@ def run_sp3(
         execution_target_profile: Optional typed target or simulation inventory
             used only for deterministic producer classification. Runtime
             bindings and endpoints remain consumer-owned.
-        target_realization: Optional intact additive realization artifact. It
-            supplies only the exact operation already selected for each
-            baseline control action; Stage 5 cannot remap it.
         target_observations: Optional target-only state/read observations
             paired with ``execution_target_profile``. They supplement Stage 5
             comparison grounding without changing the systemic context.
@@ -375,7 +366,6 @@ def run_sp3(
         condition_families=condition_families,
         execution_target_profile=execution_target_profile,
         target_observations=target_observations,
-        target_realization=target_realization,
     )
     inputs = _SP3Inputs(
         llm_client=llm_client,
@@ -389,7 +379,6 @@ def run_sp3(
         capability_profile=capability_profile,
         scenario_contexts=scenario_contexts,
         execution_target_profile=execution_target_profile,
-        target_realization=target_realization,
         target_observations=target_observations,
         observation_contract=effective_observation_contract,
         enriched_operations=enriched_operations,
@@ -449,13 +438,10 @@ def _verify_sp3_target_inputs(
     condition_families: Sequence[CandidateFamilyPlan] | None,
     execution_target_profile: ExecutionTargetProfile | None,
     target_observations: TargetObservationSnapshot | None,
-    target_realization: TargetRealizationResult | None,
 ) -> None:
     """Check the supplied target inputs.
 
-    Accepted target observations are written before the realization is
-    verified, so a later realization failure still leaves them in the run
-    directory.
+    Accepted target observations are written to the run directory.
     """
     if condition_families is not None and len(condition_families) != len(
         structural_threats
@@ -473,8 +459,6 @@ def _verify_sp3_target_inputs(
             target_observations,
             run_dir / TARGET_OBSERVATIONS_FILENAME,
         )
-    if target_realization is not None:
-        _verify_target_realization(target_realization, execution_target_profile)
 
 
 def _verify_target_observations(
@@ -496,20 +480,6 @@ def _verify_target_observations(
         )
 
 
-def _verify_target_realization(
-    target_realization: TargetRealizationResult,
-    execution_target_profile: ExecutionTargetProfile | None,
-) -> None:
-    """Require an intact realization pinned to the supplied target profile."""
-    if not isinstance(target_realization, TargetRealizationResult):
-        raise TypeError("target_realization must be a TargetRealizationResult")
-    target_realization.assert_integrity()
-    if execution_target_profile is None:
-        raise ValueError("target_realization requires execution_target_profile")
-    if target_realization.profile_digest != execution_target_profile.semantic_digest:
-        raise ValueError("target_realization profile pin does not match target profile")
-
-
 @dataclass(frozen=True)
 class _SP3Inputs:
     """The resolved run_sp3 inputs Stages 5 and 6 read; never mutated."""
@@ -525,7 +495,6 @@ class _SP3Inputs:
     capability_profile: CapabilityProfile | None
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None
     execution_target_profile: ExecutionTargetProfile | None
-    target_realization: TargetRealizationResult | None
     target_observations: TargetObservationSnapshot | None
     observation_contract: ObservationContract
     enriched_operations: Mapping[str, str] | None
@@ -634,7 +603,6 @@ def _run_stages_5_and_6(
         capability_profile=inputs.capability_profile,
         scenario_contexts=inputs.scenario_contexts,
         execution_target_profile=profile,
-        target_realization=inputs.target_realization,
         target_observations=inputs.target_observations,
         observation_contract=inputs.observation_contract,
         candidate_builders=candidate_builders,
@@ -959,7 +927,6 @@ def _run_stage5_candidate(
     capability_profile: CapabilityProfile | None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None,
     execution_target_profile: ExecutionTargetProfile | None = None,
-    target_realization: TargetRealizationResult | None = None,
     target_observations: TargetObservationSnapshot | None = None,
     observation_contract: ObservationContract | None = None,
     candidate_builders: list[_CandidateOutcomeBuilder] | None = None,
@@ -983,7 +950,6 @@ def _run_stage5_candidate(
             capability_profile=capability_profile,
             scenario_contexts=scenario_contexts,
             execution_target_profile=execution_target_profile,
-            target_realization=target_realization,
             target_observations=target_observations,
             observation_contract=observation_contract,
             content_surface=content_surface,
@@ -1015,7 +981,6 @@ def _collect_stage5_specs(
     capability_profile: CapabilityProfile | None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None,
     execution_target_profile: ExecutionTargetProfile | None = None,
-    target_realization: TargetRealizationResult | None = None,
     target_observations: TargetObservationSnapshot | None = None,
     observation_contract: ObservationContract | None = None,
     candidate_builders: list[_CandidateOutcomeBuilder] | None = None,
@@ -1051,7 +1016,6 @@ def _collect_stage5_specs(
             capability_profile=capability_profile,
             scenario_contexts=scenario_contexts,
             execution_target_profile=execution_target_profile,
-            target_realization=target_realization,
             target_observations=target_observations,
             observation_contract=observation_contract,
             candidate_builders=candidate_builders,
@@ -1469,7 +1433,6 @@ def _run_stage5_for_threat(
     capability_profile: CapabilityProfile | None = None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None = None,
     execution_target_profile: ExecutionTargetProfile | None = None,
-    target_realization: TargetRealizationResult | None = None,
     target_observations: TargetObservationSnapshot | None = None,
     observation_contract: ObservationContract | None = None,
     content_surface: ContentSurfaceFacts | None = None,
@@ -1498,8 +1461,6 @@ def _run_stage5_for_threat(
     if defender_bdi is None:
         return _Stage5ThreatResult(None)
 
-    target_operation = _target_operation_for_context(target_realization, context)
-
     spec, failure = _stage5_bdi(
         llm_client,
         context,
@@ -1509,7 +1470,6 @@ def _run_stage5_for_threat(
         stage_errors,
         ScenarioAssembly(defender_bdi, threat, control_structure, scenario_index),
         execution_target_profile=execution_target_profile,
-        target_operation=target_operation,
         target_observations=target_observations,
         observation_contract=observation_contract,
         content_surface=content_surface,
@@ -1529,16 +1489,12 @@ def _run_stage5_for_threat(
             spec.tool_call_condition,
             build_condition_universe(
                 execution_target_profile=execution_target_profile,
-                target_operation=target_operation,
+                target_operation=None,
                 target_observations=target_observations,
             ),
             claim=ConditionClaim(
                 uca_type=context.ica.uca_type,
-                unsafe_operation=(
-                    target_operation.reference.operation_id
-                    if target_operation is not None
-                    else None
-                ),
+                unsafe_operation=None,
                 safe_outcome=spec.safe_observable_outcome,
                 failure_call=spec.unsafe_outcome_failure_call,
             ),
@@ -1555,7 +1511,6 @@ def _stage5_bdi(
     stage_errors: list[str],
     assembly: ScenarioAssembly,
     *,
-    target_operation: TargetOperationObservation | None,
     execution_target_profile: ExecutionTargetProfile | None,
     target_observations: TargetObservationSnapshot | None,
     observation_contract: ObservationContract | None,
@@ -1571,7 +1526,6 @@ def _stage5_bdi(
             run_dir,
             loader=loader,
             temperature=temperature,
-            target_operation=target_operation,
             execution_target_profile=execution_target_profile,
             target_observations=target_observations,
             observation_contract=observation_contract,
@@ -1631,16 +1585,6 @@ def _stage5_context(
     except ValueError as exc:
         stage_errors.append(f"Stage 5 context: {exc}")
         return None
-
-
-def _target_operation_for_context(
-    realization: TargetRealizationResult | None,
-    context: ScenarioGenerationContext,
-) -> TargetOperationObservation | None:
-    """Resolve the one exact operation already selected for this action."""
-    return realized_operation(
-        realization, context.target_control_path.control_action.action_id
-    )
 
 
 def _scenario_context_for_threat(

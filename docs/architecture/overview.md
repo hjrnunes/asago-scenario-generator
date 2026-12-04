@@ -14,7 +14,7 @@ analysis.json[.gz]
   -> analysis_intake.adapter    build control structure, loss analysis, threats
   -> stpa.scenario_prod.run     Stage 5 (scenario semantics), narration, Gherkin
   -> handoff publication        scenario-handoff-v1, validated against the contract
-  -> ledger + report            test-work-ledger.json, report/index.html
+  -> ledger                    test-work-ledger.json
 ```
 
 `pipeline/generate.py` (`run_generation`) composes these steps. `cli/generate.py`
@@ -72,6 +72,6 @@ legacy flag comes back. The default gate is deterministic and offline.
 ## Persistence boundary
 
 Generated output is not source. A run writes `scenarios/`, `beliefs.json`,
-`test-work-ledger.json`, the call logs and `report/` into its output
+`test-work-ledger.json`, and the call logs into its output
 directory. The observation contract and target profile stay where the caller
 supplied them.

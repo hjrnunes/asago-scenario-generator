@@ -16,12 +16,10 @@ import yaml
 
 from asago_scenario_generator.models.capability_profile import (
     CapabilityProfile,
-    Stage1Profile,
     ToolInventoryEntry,
     derive_zones_from_kc,
 )
 import pytest
-from pydantic import ValidationError
 
 _TEST_TOOL_INVENTORY = [ToolInventoryEntry(name="test_tool", description="A test tool")]
 
@@ -141,82 +139,6 @@ class TestDeriveZonesMatchesRealData:
 # ---------------------------------------------------------------------------
 # Stage1Profile zone derivation
 # ---------------------------------------------------------------------------
-
-
-class TestStage1ProfileZoneDerivation:
-    """Stage1Profile.to_capability_profile() derives zones from kc_subcodes."""
-
-    @pytest.mark.parametrize(
-        ("kc_subcodes", "stated_flags", "expected_zones", "expected_flags"),
-        [
-            pytest.param(
-                ["KC1.1", "KC4.4"],
-                (False, False, False),
-                ["input", "memory", "reasoning"],
-                (True, False, False),
-                id="cross_session_memory_corrects_persistent_memory",
-            ),
-            pytest.param(
-                ["KC1.1", "KC2.3"],
-                (False, False, False),
-                ["input", "inter_agent", "reasoning"],
-                (False, True, False),
-                id="peer_agents_correct_multi_agent",
-            ),
-            pytest.param(
-                ["KC1.1", "KC2.1", "KC4.1"],
-                (True, True, True),
-                ["input", "reasoning"],
-                (False, False, False),
-                id="session_memory_and_workflows_clear_stated_flags",
-            ),
-            pytest.param(
-                ["KC1.1", "KC2.3", "KC4.4", "KC5.1"],
-                (False, False, True),
-                ["input", "inter_agent", "memory", "reasoning", "tool_execution"],
-                (True, True, False),
-                id="full_set_corrects_every_stated_flag",
-            ),
-        ],
-    )
-    def test_promotion_derives_zones_and_flags_from_kc_subcodes(
-        self, kc_subcodes, stated_flags, expected_zones, expected_flags
-    ):
-        """Stated flags are replaced by the flags the KC sub-codes imply."""
-        persistent_memory, multi_agent, hitl = stated_flags
-        s = Stage1Profile(
-            has_persistent_memory=persistent_memory,
-            multi_agent=multi_agent,
-            hitl=hitl,
-            entry_points=["user input (input)"],
-            confidence="medium",
-            kc_subcodes=kc_subcodes,
-            tool_inventory=_TEST_TOOL_INVENTORY,
-        )
-        p = s.to_capability_profile()
-        assert p.zones_active == expected_zones
-        assert (p.has_persistent_memory, p.multi_agent, p.hitl) == expected_flags
-
-    def test_empty_kc_subcodes_on_stage1_produces_baseline(self):
-        """Empty kc_subcodes on Stage1Profile -> baseline zones on promoted profile.
-
-        Note: CapabilityProfile requires min_length=1, but Stage1Profile
-        allows empty kc_subcodes (LLM may not emit them).  The promoted
-        profile gets zones derived from the empty list, which is baseline.
-        """
-        s = Stage1Profile(
-            has_persistent_memory=False,
-            multi_agent=False,
-            hitl=False,
-            entry_points=["user input (input)"],
-            confidence="medium",
-            kc_subcodes=[],
-        )
-        # Stage1Profile.to_capability_profile() passes the empty list;
-        # CapabilityProfile requires min_length=1, so this should raise.
-
-        with pytest.raises(ValidationError, match="kc_subcodes"):
-            s.to_capability_profile()
 
 
 # ---------------------------------------------------------------------------

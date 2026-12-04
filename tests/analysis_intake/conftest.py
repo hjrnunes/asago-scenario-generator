@@ -19,6 +19,27 @@ def fixture_document(name: str) -> dict:
     return copy.deepcopy(_CACHE[name])
 
 
+def run_document(tmp_path: Path, document: dict, monkeypatch, profile) -> tuple:
+    """Run generation on ``document`` with the stub client; return result and client."""
+    from asago_scenario_generator.pipeline import generate as driver
+    from asago_scenario_generator.pipeline.generate import (
+        GenerateInputs,
+        run_generation,
+    )
+
+    from .stub_client import StubClient
+
+    monkeypatch.setattr(driver, "load_analysis", lambda path: copy.deepcopy(document))
+    client = StubClient()
+    result = run_generation(
+        GenerateInputs(
+            Path("unused.json.gz"), tmp_path, execution_target_profile=profile
+        ),
+        client,
+    )
+    return result, client
+
+
 @pytest.fixture
 def sparse() -> dict:
     return fixture_document("payments-sparse")

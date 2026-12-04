@@ -87,13 +87,10 @@ Exit codes:
    written by the model, with a code-rendered fallback. The analysis's
    declarative preconditions and unverified assumptions (and an assumed
    adversary access) are carried into the handoff's `preconditions` and
-   `assumptions_and_unknowns`. When the analysis has no tool catalog and a
-   target profile is given, an optional narrow target-realization step maps
-   control actions to profile operations (`target-realization-fallback.json`).
+   `assumptions_and_unknowns`.
 5. **Publish.** Handoffs are validated against the frozen contract. The run
    writes `test-work-ledger.json` (every item: realised, deferred, excluded or
-   not published, with a reason) and `report/index.html` with
-   `report/stage-summary.json`.
+   not published, with a reason).
 
 A `taxonomy` block is omitted from a handoff when the analysis has nothing
 that maps to it: unknown is not published as empty.

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import yaml
 
-import tests.analysis_intake.test_target_fallback as fallback
 from asago_contracts_core.violations import validate_handoff
 from asago_scenario_generator.analysis_intake.adapter import adapt
 from asago_scenario_generator.analysis_intake.ledger import route_analysis
 from asago_scenario_generator.analysis_intake.snapshot import Index
-from tests.analysis_intake.conftest import fixture_document
+from tests.analysis_intake.conftest import fixture_document, run_document
 
 
 def test_binding_carries_declarative_text():
@@ -28,7 +27,7 @@ def test_binding_carries_declarative_text():
 
 def test_published_handoff_states_them_and_still_validates(tmp_path, monkeypatch):
     mp = monkeypatch
-    fallback._run(tmp_path, fixture_document("payments-sparse"), mp, None)
+    run_document(tmp_path, fixture_document("payments-sparse"), mp, None)
     index = Index(fixture_document("payments-sparse"))
     adapted = adapt(index, route_analysis(index))
     handoffs = [
