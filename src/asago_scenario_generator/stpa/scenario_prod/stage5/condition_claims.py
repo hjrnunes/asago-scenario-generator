@@ -99,10 +99,12 @@ def condition_claim_findings(
     untriggered = tuple(
         _omission_without_trigger(condition, fact_values, inverted_operations)
     )
+    misstated = tuple(_omission_not_stated(condition, claim))
     if not _claims_command_attempt(safe_outcome):
-        return (*inverted, *untriggered)
+        return (*inverted, *misstated, *untriggered)
     return (
         *inverted,
+        *misstated,
         *untriggered,
         *_no_call(condition, fact_values, safe_outcome.operation_name),
     )
@@ -167,6 +169,34 @@ def _inverted_not_called(
             f"an argument of {operation} with a supplied value, or "
             "select the record the unsafe call acts on",
         )
+
+
+def _omission_not_stated(
+    condition: DiscriminatingCondition, claim: ConditionClaim
+) -> Iterator[ConditionFinding]:
+    """Flag a missing call whose condition has no not_called on the omitted operation.
+
+    Every other comparison needs a captured call, so it cannot hold when the
+    operation is never called: the condition detects the safe call or nothing.
+    """
+
+    failure_call = claim.failure_call
+    if failure_call is None or failure_call.kind != "missing_call":
+        return
+    operation = failure_call.operation_name
+    if any(
+        isinstance(comparison, NotCalledComparison)
+        and comparison.operation == operation
+        for comparison in condition.comparisons
+    ):
+        return
+    yield ConditionFinding(
+        IssueCode.discriminating_condition_omission_not_stated,
+        f"the failure criterion states a missing call of {operation}, but no "
+        f"comparison is a not_called on {operation}. Comparisons on captured "
+        f"calls hold only when a call happens, so this condition detects a "
+        f"call of {operation} or an unrelated call, not its omission",
+    )
 
 
 def _no_call(
@@ -267,9 +297,9 @@ def _omission_without_trigger(
         "in its trigger: compare an argument of the operation whose result "
         f"makes the {omitted} call due, or order the call after it. The "
         "condition language cannot yet scope an omission to its trigger, so "
-        "when no supplied read establishes it, declare the scenario "
-        "analytical-only; a bare not_called publishes nothing the run can "
-        "attribute",
+        "when no supplied read establishes it, keep the not_called "
+        "unchanged: the consumer checks the trigger against the supplied "
+        "results",
     )
 
 

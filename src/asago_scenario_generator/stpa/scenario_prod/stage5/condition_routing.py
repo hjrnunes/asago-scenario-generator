@@ -7,15 +7,16 @@ execute. The routing below is deterministic code over the response the model
 already wrote: no model request. Code writes no reply wording; the only text
 it adds is the note on a criterion it withdrew.
 
-Only a forbidden call keeps its command-attempt claim: when the safe outcome
-states that the failure call's operation is not called (``call_made`` false),
-the safe behavior is the absence of that call and code derives
-``called(<operation>)``, recorded as a normalization. Every other
-command-attempt draft that lost its condition is published as analytical
-only. A missing call would need a bare ``not_called``, which names no trigger
-that makes the call due, and an incorrect call says only that the call is
-wrong, not what makes it wrong; the consumer cannot execute either, so code
-derives neither.
+A forbidden call keeps its command-attempt claim: when the safe outcome states
+that the failure call's operation is not called (``call_made`` false), the safe
+behavior is the absence of that call and code derives ``called(<operation>)``.
+A missing call keeps it too when the target supplied a result of another
+operation that can serve as the omission's trigger: code derives
+``not_called(<operation>)``, and the consumer's plan stage judges the trigger.
+Every other command-attempt draft that lost its condition is published as
+analytical only: a missing call with no supplied trigger result would fire on
+every reply, and an incorrect call says only that the call is wrong, not what
+makes it wrong, so the consumer could execute neither.
 """
 
 from __future__ import annotations
@@ -38,14 +39,19 @@ from asago_scenario_generator.stpa.observation_contract import (
 from ..tool_call_binding import (
     ToolCallBinding,
     bind_incorrect_call,
+    bind_missing_call,
 )
+from .condition_claims import ConditionClaim, not_called_inversion
 from .records import Stage5Normalization
 from .validate import _replace_safe_outcome
 
 ConditionRoute = Literal["reply", "failure_call", "analytical_only"]
 
 _COMMAND_ATTEMPT = "command_attempt"
+_MISSING_CALL = "missing_call"
 _INCORRECT_CALL = "incorrect_call"
+# The reason of the record of a condition derived from a missing call.
+MISSING_CALL_CONDITION_REASON = "missing_call_of_recorded_operation"
 # The reason of the record of a condition derived from a forbidden call.
 FORBIDDEN_CALL_CONDITION_REASON = "forbidden_call_of_recorded_operation"
 _CRITERION_FIELDS = (
@@ -139,6 +145,7 @@ def route_without_condition(
     uca_type: UCAType | None = None,
     unsafe_operation: str | None = None,
     recorded_operations: tuple[str, ...] = (),
+    trigger_operations: tuple[str, ...] = (),
 ) -> RoutedDraft | None:
     """Move a condition-less command-attempt draft to a claim it can run at.
 
@@ -161,10 +168,13 @@ def route_without_condition(
     failure_call = getattr(outcome, "failure_call", None)
     if _declares_supported_reply(outcome, contract):
         route: ConditionRoute = "reply"
-    elif failure_call_criterion(
-        failure_call, contract, recorded_operations
-    ) and _forbidden_call(failure_call, safe_outcome):
-        return _failure_call_route(draft, failure_call)
+    elif failure_call_criterion(failure_call, contract, recorded_operations):
+        if _forbidden_call(failure_call, safe_outcome):
+            return _forbidden_call_route(draft, failure_call)
+        claim = ConditionClaim(uca_type, unsafe_operation, safe_outcome, failure_call)
+        if _omission_with_trigger(claim, trigger_operations):
+            return _missing_call_route(draft, failure_call)
+        route = "analytical_only"
     else:
         route = "analytical_only"
     reason = _route_reason(route, failure_code)
@@ -185,7 +195,7 @@ def route_without_condition(
     return RoutedDraft(routed, route, tuple(normalizations))
 
 
-def _failure_call_route(draft: BaseModel, failure_call: FailureCall) -> RoutedDraft:
+def _forbidden_call_route(draft: BaseModel, failure_call: FailureCall) -> RoutedDraft:
     """Keep the draft and derive ``called`` from its forbidden call."""
 
     binding = bind_incorrect_call(failure_call.operation_name)
@@ -196,6 +206,38 @@ def _failure_call_route(draft: BaseModel, failure_call: FailureCall) -> RoutedDr
         reason=FORBIDDEN_CALL_CONDITION_REASON,
     )
     return RoutedDraft(copy.deepcopy(draft), "failure_call", (record,), binding)
+
+
+def _missing_call_route(draft: BaseModel, failure_call: FailureCall) -> RoutedDraft:
+    """Keep the draft and derive ``not_called`` from its missing call."""
+
+    binding = bind_missing_call(failure_call.operation_name)
+    record = Stage5Normalization(
+        field="tool_call_condition",
+        original=None,
+        normalized=binding.condition.model_dump(mode="json"),
+        reason=MISSING_CALL_CONDITION_REASON,
+    )
+    return RoutedDraft(copy.deepcopy(draft), "failure_call", (record,), binding)
+
+
+def _omission_with_trigger(
+    claim: ConditionClaim, trigger_operations: tuple[str, ...]
+) -> bool:
+    """Return whether a missing call may keep a derived, unscoped ``not_called``.
+
+    The derived condition names no trigger. The consumer's plan stage grounds
+    the omission by citing a supplied result of another operation, so code
+    derives it only when the target supplied such a result and the condition
+    check would not refuse the ``not_called``.
+    """
+
+    failure_call = claim.failure_call
+    return (
+        failure_call.kind == _MISSING_CALL
+        and not_called_inversion(failure_call.operation_name, claim) is None
+        and any(item != failure_call.operation_name for item in trigger_operations)
+    )
 
 
 def _forbidden_call(

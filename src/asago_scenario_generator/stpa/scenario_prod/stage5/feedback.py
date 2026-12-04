@@ -154,9 +154,19 @@ def _repair_guidance(supplied_records: str) -> dict[IssueCode, str]:
             "operation whose result makes the call due, or order that "
             "operation after its trigger. A comparison on the omitted "
             "operation itself needs a captured call the omission requires "
-            "absent. When no supplied operation can state the trigger, set "
-            "safe_observable_outcome.observable to false and declare the "
-            "scenario analytical-only. Keep observation_criteria unchanged."
+            "absent. When no supplied operation can state the trigger, keep "
+            "the not_called as it is: code publishes it and the consumer "
+            "checks the trigger against the supplied results. Keep "
+            "observation_criteria and safe_observable_outcome unchanged."
+        ),
+        IssueCode.discriminating_condition_omission_not_stated: (
+            "the failure is that the operation is never called, and only a "
+            "not_called comparison on that operation holds when no call "
+            "happens. A value, fact or order comparison needs a captured "
+            "call, so it detects the safe call or nothing. Put a not_called "
+            "on the omitted operation in comparisons, and state the trigger "
+            "with a comparison on another operation. Keep "
+            "observation_criteria and safe_observable_outcome unchanged."
         ),
         IssueCode.discriminating_condition_record_kind_mismatch: (
             "compare an argument only with a value of a type the input "

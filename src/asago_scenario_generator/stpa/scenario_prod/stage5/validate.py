@@ -1420,23 +1420,39 @@ def _validate_intention_factor_handles(
 
     An intention that also cites undeclared handles keeps only its declared
     ones, so its materialized trace names only declared structural sources.
-    An intention with no declared handle is rejected.
+    An intention with no declared handle is dropped when another intention
+    rests on a declared one, so one unsupported intention does not lose the
+    scenario; when none does, the draft is rejected.
     """
     declared = {item.source_handle for item in factor_drafts}
-    missing = sorted(
-        {
-            handle
-            for intention in attacker_draft.intentions
-            if not any(handle in declared for handle in intention.source_handles)
-            for handle in intention.source_handles
-        }
-    )
-    if missing:
+    intentions = list(attacker_draft.intentions)
+    supported = [
+        intention
+        for intention in intentions
+        if any(handle in declared for handle in intention.source_handles)
+    ]
+    if intentions and not supported:
+        missing = sorted(
+            {handle for intention in intentions for handle in intention.source_handles}
+        )
         raise ValidationIssueError(
             IssueCode.intention_handle_undeclared,
             "intention source handles must have declared causal factors: "
             + ", ".join(missing),
         )
+    if len(supported) != len(intentions):
+        if normalizations is not None:
+            normalizations.extend(
+                Stage5Normalization(
+                    field=f"attacker_bdi.intentions[{index}]",
+                    original=intention.model_dump(mode="json"),
+                    normalized=None,
+                    reason="intention_without_declared_factor_dropped",
+                )
+                for index, intention in enumerate(intentions)
+                if intention not in supported
+            )
+        attacker_draft.intentions = type(attacker_draft.intentions)(supported)
     for index, intention in enumerate(attacker_draft.intentions):
         _prune_undeclared_handles(index, intention, declared, normalizations)
 

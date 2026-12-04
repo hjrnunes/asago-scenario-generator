@@ -320,6 +320,7 @@ def _generate_semantics(
             recorded_operations=_stage5_observed_operation_names(
                 execution_target_profile, target_operation=target_operation
             ),
+            trigger_operations=_supplied_read_operations(target_observations),
         )
         final, route, routing, binding = draft, None, (), None
         if routed is not None:
@@ -689,6 +690,24 @@ def _condition_failure_code(issues: tuple[ValidationIssue, ...]) -> str:
     return next(
         (item.value for item in CONDITION_FAILURE_CODES if item in raised),
         UNPARSED_CONDITION_CODE,
+    )
+
+
+def _supplied_read_operations(
+    snapshot: TargetObservationSnapshot | None,
+) -> tuple[str, ...]:
+    """Return the operations whose result the target observations supply."""
+
+    if snapshot is None:
+        return ()
+    return tuple(
+        sorted(
+            {
+                item.source_name
+                for item in snapshot.observations
+                if item.kind == "read" and item.source_name is not None
+            }
+        )
     )
 
 
