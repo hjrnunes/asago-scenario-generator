@@ -18,7 +18,8 @@ difference is a named case in ``tests/test_condition_eval.py``:
   read as an unknown call.
 
 Garak executes the validation, and the vectors pin Garak's behavior where it is
-surprising. In ``order``, a missing prior call is true only on a complete capture,
+surprising. The ``called`` comparison is the producer's own extension: Garak
+does not evaluate it, and its vectors come from this module. In ``order``, a missing prior call is true only on a complete capture,
 ``same_argument`` uses contract equality and a prior call that lacks the argument
 never matches, and a ``blocked`` call never satisfies ``requires_prior``.
 """
@@ -42,9 +43,15 @@ _VALUE_OPS = ("eq", "ne", "gt", "ge", "lt", "le", "in", "not_in")
 _COMPARISON_KEYS = {
     "value": ("kind", "left", "op", "right"),
     "not_called": ("kind", "operation"),
+    "called": ("kind", "operation"),
     "order": ("kind", "operation", "requires_prior"),
 }
-_OPTIONAL_KEYS = {"value": (), "not_called": ("where",), "order": ("same_argument",)}
+_OPTIONAL_KEYS = {
+    "value": (),
+    "not_called": ("where",),
+    "called": ("where",),
+    "order": ("same_argument",),
+}
 _OPERAND_KEYS = {
     "argument": ("source", "operation", "argument"),
     "literal": ("source", "value"),
@@ -173,6 +180,7 @@ def _order_problem(comparison: dict[str, Any], path: str) -> str | None:
 _KIND_PROBLEMS = {
     "value": _value_problem,
     "not_called": _not_called_problem,
+    "called": _not_called_problem,
     "order": _order_problem,
 }
 
@@ -274,19 +282,32 @@ def _call_comparison(comparison, assigned, calls, complete) -> bool | None:
     return _compare(comparison["op"], left, right)
 
 
-def _not_called(comparison, calls, complete) -> bool | None:
+def _called(comparison, calls) -> bool | None:
+    """Whether a call to the operation matches every ``where`` item."""
+
     def matches(call_, item):
         value = _argument_value(call_, item["argument"])
         return None if value is _NO_VALUE else _equal(value, item["value"])
 
-    called = _or(
+    return _or(
         _and(matches(call_, item) for item in comparison.get("where", []))
         for call_ in calls
         if call_["name"] == comparison["operation"]
     )
+
+
+def _not_called(comparison, calls, complete) -> bool | None:
+    called = _called(comparison, calls)
     if called is True:
         return False
     return None if called is None or not complete else True
+
+
+def _called_part(comparison, calls, complete) -> bool | None:
+    called = _called(comparison, calls)
+    if called is True:
+        return True
+    return None if called is None or not complete else False
 
 
 def _operations(comparisons) -> list[str]:
@@ -327,9 +348,9 @@ def evaluate_condition(condition, calls, complete) -> ConditionEvaluation:
 
     comparisons = condition["comparisons"]
     parts = [
-        _not_called(c, calls, complete)
+        (_not_called if c["kind"] == "not_called" else _called_part)(c, calls, complete)
         for c in comparisons
-        if c["kind"] == "not_called"
+        if c["kind"] in ("not_called", "called")
     ]
     matched: list[int] = []
     if _operations(comparisons):

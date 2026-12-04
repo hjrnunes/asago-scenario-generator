@@ -181,8 +181,8 @@
     "scenario-handoff-v1/cases/valid/safe-call-arguments.json": "b808f04c9f4e157ac7e1bc6b8fb737527c420c6ac374a57a579fdfc66f4e951e",
     "scenario-handoff-v1/cases/valid/safe-call-not-made.json": "1c80258d3cb1137b7a5534ab39eac3b0eaa4d1a6e2d9bc87fbbffee52fcebfff",
     "scenario-handoff-v1/cases/valid/taxonomy-block.json": "5fd5f07118882e8bc9c5dc866eaad87ace1a8a3ed596af4d30fe47186bc098bd",
-    "scenario-handoff-v1/schema.json": "3b61a91b019c11b265d450b56789b3087455102000645b8004744564d649ed42",
-    "scenario-handoff-v1/spec.json": "2c2e1fb641bdc85e1551fbb6d3c08cb1c0abc6c3734b9016f45e35b9dad224f8"
+    "scenario-handoff-v1/schema.json": "4303079a05ad3bff2ea0e249bb9be05ca40d4c00242e1d4e5823023c02ef5984",
+    "scenario-handoff-v1/spec.json": "8fe824cfca10cfe5f28b259b2fe7570f0240feedae38a2d57a257af083a0c503"
   },
   "schema_version": "scenario-handoff-v1"
 }

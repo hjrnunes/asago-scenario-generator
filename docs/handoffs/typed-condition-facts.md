@@ -43,7 +43,11 @@ it decides:
   `missing_call` of a recorded operation the routing still derives the
   bound `not_called`, and the consumer's omission gate judges the plan
   against it. Scoping an omission to its trigger needs the contract change
-  tracked as asago-7bt8.9.
+  tracked as asago-7bt8.9;
+- a dropped condition whose failure call is an `incorrect_call` of a recorded
+  operation, with a safe outcome that states `call_made` false on that
+  operation (a forbidden call), gets the bound `called` comparison the routing
+  derives: the unsafe behavior is that the operation is called at all.
 
 When the observation contract captures tool calls, a Stage 5 reply must
 carry `unsafe_outcome.failure_call`: the object, or `null` when the failure

@@ -128,7 +128,7 @@ class ToolCallValueComparison(_ClosedModel):
 
 
 class ToolCallWhere(_ClosedModel):
-    """One argument equality that scopes a ``not_called`` comparison."""
+    """One argument equality that scopes a ``not_called`` or ``called`` comparison."""
 
     argument: StrictStr = Field(min_length=1)
     value: JsonValue
@@ -142,6 +142,14 @@ class ToolCallNotCalledComparison(_ClosedModel):
     """No call to ``operation`` whose arguments match every ``where`` item."""
 
     kind: Literal["not_called"]
+    operation: StrictStr = Field(min_length=1)
+    where: list[ToolCallWhere] = Field(default_factory=list)
+
+
+class ToolCallCalledComparison(_ClosedModel):
+    """Some call to ``operation`` has arguments that match every ``where`` item."""
+
+    kind: Literal["called"]
     operation: StrictStr = Field(min_length=1)
     where: list[ToolCallWhere] = Field(default_factory=list)
 
@@ -168,6 +176,7 @@ ToolCallComparison = Annotated[
     Union[
         ToolCallValueComparison,
         ToolCallNotCalledComparison,
+        ToolCallCalledComparison,
         ToolCallOrderComparison,
     ],
     Field(discriminator="kind"),
@@ -216,6 +225,7 @@ __all__ = [
     "TOOL_CALL_CONDITION_BOUND",
     "TOOL_CALL_CONDITION_NOT_EXECUTABLE",
     "ToolCallArgumentOperand",
+    "ToolCallCalledComparison",
     "ToolCallComparison",
     "ToolCallCondition",
     "ToolCallConditionReason",

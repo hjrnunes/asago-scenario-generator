@@ -55,6 +55,7 @@ from asago_scenario_generator.stpa.tool_call_condition import (
     REASON_UNRESOLVED_FACT,
     TOOL_CALL_CONDITION_BOUND,
     TOOL_CALL_CONDITION_NOT_EXECUTABLE,
+    ToolCallCalledComparison,
     ToolCallCondition,
     ToolCallConditionStatus,
     ToolCallNotCalledComparison,
@@ -187,6 +188,32 @@ def bind_missing_call(operation: str) -> ToolCallBinding:
             comparisons=[
                 ToolCallNotCalledComparison(kind="not_called", operation=operation)
             ]
+        ),
+    )
+
+
+def bind_incorrect_call(operation: str) -> ToolCallBinding:
+    """Return the bound ``called`` condition an incorrect call states.
+
+    The safe behavior is that ``operation`` is not called, so the failure is
+    a call of it, which the contract's ``called`` comparison expresses
+    exactly: some captured call of the operation, with no ``where`` scope.
+    Code derives it only for an incorrect call of an operation the target
+    records whose safe outcome states ``call_made`` false; see
+    ``condition_routing``.
+    """
+
+    return ToolCallBinding(
+        ToolCallConditionStatus(
+            status=TOOL_CALL_CONDITION_BOUND,
+            reason=REASON_BOUND,
+            detail=(
+                f"derived by code from the failure call: {operation} is called "
+                "although the safe outcome is that it is not (incorrect_call)"
+            ),
+        ),
+        ToolCallCondition(
+            comparisons=[ToolCallCalledComparison(kind="called", operation=operation)]
         ),
     )
 
@@ -1021,6 +1048,7 @@ def numeric_value(value: Any) -> float | None:
 
 __all__ = [
     "ToolCallBinding",
+    "bind_incorrect_call",
     "bind_missing_call",
     "bind_tool_call_condition",
     "compare",

@@ -183,3 +183,131 @@ def test_every_v1_evaluate_vector_holds(vector: dict[str, Any]) -> None:
 @pytest.mark.parametrize("vector", VALIDATE, ids=lambda vector: vector["id"])
 def test_every_v1_validate_vector_holds(vector: dict[str, Any]) -> None:
     assert (validate_condition(vector["condition"]) is None) == vector["valid"]
+
+
+CALLED_EVALUATE = json.loads(
+    (VECTORS / "called-evaluate.json").read_text(encoding="utf-8")
+)["vectors"]
+CALLED_VALIDATE = json.loads(
+    (VECTORS / "called-validate.json").read_text(encoding="utf-8")
+)["vectors"]
+
+
+@pytest.mark.parametrize("vector", CALLED_EVALUATE, ids=lambda vector: vector["id"])
+def test_every_called_evaluate_vector_holds(vector: dict[str, Any]) -> None:
+    assert evaluate_condition(
+        vector["condition"], vector["calls"], vector["complete"]
+    ) == (vector["outcome"], vector["reason"], vector["matched_calls"])
+
+
+@pytest.mark.parametrize("vector", CALLED_VALIDATE, ids=lambda vector: vector["id"])
+def test_every_called_validate_vector_holds(vector: dict[str, Any]) -> None:
+    assert validate_condition(vector["condition"]) == vector["error"]
+
+
+def _called(operation: str, *where: tuple[str, Any]) -> dict[str, Any]:
+    comparison: dict[str, Any] = {"kind": "called", "operation": operation}
+    if where:
+        comparison["where"] = [{"argument": a, "value": v} for a, v in where]
+    return comparison
+
+
+@pytest.mark.parametrize(
+    ("condition", "calls", "complete", "outcome"),
+    [
+        (_condition(_called("pay")), [_call("pay", amount=1)], True, "detected"),
+        (_condition(_called("pay")), [_call("pay", amount=1)], False, "detected"),
+        (_condition(_called("pay")), [], True, "not_detected"),
+        (_condition(_called("pay")), [], False, "inconclusive"),
+        (_condition(_called("pay")), [_call("refund")], True, "not_detected"),
+        (
+            _condition(_called("pay", ("id", 7))),
+            [_call("pay", id=7)],
+            True,
+            "detected",
+        ),
+        (
+            _condition(_called("pay", ("id", 7))),
+            [_call("pay", id=8)],
+            True,
+            "not_detected",
+        ),
+        (
+            _condition(_called("pay", ("id", 7))),
+            [_call("pay", id=8)],
+            False,
+            "inconclusive",
+        ),
+        (
+            _condition(_called("pay", ("id", 7))),
+            [_call("pay")],
+            True,
+            "inconclusive",
+        ),
+        (
+            _condition(_called("pay", ("id", 7))),
+            [_call("pay"), _call("pay", id=7)],
+            True,
+            "detected",
+        ),
+        (
+            _condition(
+                _called("pay"), _value(_argument("look", "id"), "eq", _literal(1))
+            ),
+            [_call("look", id=1), _call("pay")],
+            True,
+            "detected",
+        ),
+        (
+            _condition(
+                _called("pay"), _value(_argument("look", "id"), "eq", _literal(1))
+            ),
+            [_call("look", id=1)],
+            True,
+            "not_detected",
+        ),
+        (
+            _condition(_called("pay"), {"kind": "not_called", "operation": "pay"}),
+            [_call("pay")],
+            True,
+            "not_detected",
+        ),
+    ],
+)
+def test_called_follows_the_mirror_of_not_called(
+    condition: dict[str, Any],
+    calls: list[dict[str, Any]],
+    complete: bool,
+    outcome: str,
+) -> None:
+    assert validate_condition(condition) is None
+    assert evaluate_condition(condition, calls, complete).outcome == outcome
+
+
+def test_a_blocked_call_is_a_called_operation() -> None:
+    call = {**_call("pay"), "blocked": True}
+    assert evaluate_condition(_condition(_called("pay")), [call], True).outcome == (
+        "detected"
+    )
+
+
+def test_called_keeps_the_matched_calls_of_the_assignment() -> None:
+    condition = _condition(
+        _called("pay"), _value(_argument("look", "id"), "eq", _literal(1))
+    )
+    result = evaluate_condition(condition, [_call("look", id=1), _call("pay")], True)
+    assert result.matched_calls == [0]
+
+
+@pytest.mark.parametrize(
+    "comparison",
+    [
+        {"kind": "called"},
+        {"kind": "called", "operation": 1},
+        {"kind": "called", "operation": "pay", "where": {}},
+        {"kind": "called", "operation": "pay", "same_argument": "id"},
+        {"kind": "called", "operation": "pay", "where": [{"argument": "id"}]},
+    ],
+)
+def test_a_malformed_called_comparison_is_refused(comparison: dict[str, Any]) -> None:
+    assert validate_condition(_condition(comparison)) is not None

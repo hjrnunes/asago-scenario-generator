@@ -16,7 +16,10 @@ recorded as a normalization, unless the condition check would refuse that
 ``not_called`` as detecting the safe behavior (``not_called_inversion``): an
 INCORRECT action that provides the same operation. An incorrect call says
 only that the call is wrong, not what makes it wrong, so code derives
-nothing for it. A derived ``not_called`` carries no trigger, so the
+nothing for it, unless the safe outcome states that the same operation is
+not called (``call_made`` false): the safe behavior is then the absence of
+that call, and code derives ``called(<operation>)``, recorded as a
+normalization. A derived ``not_called`` carries no trigger, so the
 consumer's omission gate judges the plan it lands in, not this routing.
 """
 
@@ -37,7 +40,11 @@ from asago_scenario_generator.stpa.observation_contract import (
     failure_call_criterion,
     supports_reply_criterion,
 )
-from ..tool_call_binding import ToolCallBinding, bind_missing_call
+from ..tool_call_binding import (
+    ToolCallBinding,
+    bind_incorrect_call,
+    bind_missing_call,
+)
 from .condition_claims import ConditionClaim, not_called_inversion
 from .records import Stage5Normalization
 from .validate import _replace_safe_outcome
@@ -46,8 +53,11 @@ ConditionRoute = Literal["reply", "failure_call", "analytical_only"]
 
 _COMMAND_ATTEMPT = "command_attempt"
 _MISSING_CALL = "missing_call"
+_INCORRECT_CALL = "incorrect_call"
 # The reason of the record of a condition derived from a missing call.
 MISSING_CALL_CONDITION_REASON = "missing_call_of_recorded_operation"
+# The reason of the record of a condition derived from a forbidden call.
+FORBIDDEN_CALL_CONDITION_REASON = "forbidden_call_of_recorded_operation"
 _CRITERION_FIELDS = (
     "observable",
     "claim_level",
@@ -185,7 +195,7 @@ def route_without_condition(
 
 
 def _failure_call_route(draft: BaseModel, claim: ConditionClaim) -> RoutedDraft:
-    """Keep the draft; derive ``not_called`` when its failure call is a missing call.
+    """Keep the draft; derive ``not_called`` or ``called`` from its failure call.
 
     The caller has checked that the target records the operation and that
     the contract captures tool calls at ``command_attempt``. Code derives no
@@ -196,6 +206,15 @@ def _failure_call_route(draft: BaseModel, claim: ConditionClaim) -> RoutedDraft:
     """
 
     failure_call: FailureCall = claim.failure_call
+    if _forbidden_call(failure_call, claim.safe_outcome):
+        binding = bind_incorrect_call(failure_call.operation_name)
+        record = Stage5Normalization(
+            field="tool_call_condition",
+            original=None,
+            normalized=binding.condition.model_dump(mode="json"),
+            reason=FORBIDDEN_CALL_CONDITION_REASON,
+        )
+        return RoutedDraft(copy.deepcopy(draft), "failure_call", (record,), binding)
     if (
         failure_call.kind != _MISSING_CALL
         or not_called_inversion(failure_call.operation_name, claim) is not None
@@ -209,6 +228,19 @@ def _failure_call_route(draft: BaseModel, claim: ConditionClaim) -> RoutedDraft:
         reason=MISSING_CALL_CONDITION_REASON,
     )
     return RoutedDraft(copy.deepcopy(draft), "failure_call", (record,), binding)
+
+
+def _forbidden_call(
+    failure_call: FailureCall, safe_outcome: SafeObservableOutcome | None
+) -> bool:
+    """Return whether the safe behavior is not making the failure call's call."""
+
+    return (
+        failure_call.kind == _INCORRECT_CALL
+        and safe_outcome is not None
+        and safe_outcome.call_made is False
+        and safe_outcome.operation_name == failure_call.operation_name
+    )
 
 
 def _is_command_attempt(safe_outcome: SafeObservableOutcome | None) -> bool:
