@@ -30,11 +30,6 @@ from asago_scenario_generator.analysis_intake.schema import (
     validate_analysis,
 )
 from asago_scenario_generator.analysis_intake.snapshot import Index
-from asago_scenario_generator.analysis_intake.target_fallback import (
-    fallback_applies,
-    map_operations,
-)
-from asago_scenario_generator.report.generate_report import write_report
 from asago_scenario_generator.stpa.scenario_prod.content_surface import (
     ContentSurfaceFacts,
 )
@@ -168,7 +163,6 @@ def run_generation(
     if refusal is not None:
         intake = refusal_intake(refusal)
         ledger = intake.write(output_dir)
-        write_report(output_dir)
         return GenerateResult(output_dir, ledger, REFUSED, refusal=refusal)
 
     index = Index(document)
@@ -176,7 +170,6 @@ def run_generation(
     if not intake.realised:
         intake.finalize({})
         ledger = intake.write(output_dir)
-        write_report(output_dir)
         return GenerateResult(
             output_dir, ledger, NOTHING_TO_REALISE, counts=intake.counts()
         )
@@ -203,12 +196,6 @@ def run_generation(
         if profile is None:
             profile = catalog_profile(index)
             from_catalog = profile is not None
-        if fallback_applies(index, inputs.execution_target_profile):
-            operations.update(
-                map_operations(
-                    adapted, inputs.execution_target_profile, client, output_dir
-                )
-            )
 
         def project(specs: list[Any], run_dir: Path) -> list[Any]:
             projected, payload = apply_projected_beliefs(specs, adapted)
@@ -249,7 +236,6 @@ def run_generation(
             published.setdefault(binding.branch.branch_id, []).append(spec.scenario_id)
     intake.finalize(published)
     ledger = intake.write(output_dir)
-    write_report(output_dir)
     ids = sorted(sid for ids in published.values() for sid in ids)
     return GenerateResult(
         output_dir,

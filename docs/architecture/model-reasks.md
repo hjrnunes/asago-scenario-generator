@@ -86,15 +86,6 @@ The BDI call for one scenario makes at most 4 attempts, not counting the
 client's re-asks. The worst case is a reply, a correction that stops at the
 cap, the concise retry, and the retry's correction.
 
-## Target realization (optional fallback)
-
-| Re-ask | Where | Trigger | Sends | Max | If it fails too |
-| --- | --- | --- | --- | --- | --- |
-| Inventory correction | `stpa/target_realization/provider.py` `_map_action` | The mapping reply names an operation outside the target profile's inventory | The original prompt, then the unoffered name and the offered inventory | 1 | The action stays unmapped. |
-
-The verifier makes no re-ask. The fallback runs only when the analysis has no
-tool catalog and an execution target profile is supplied.
-
 ## Calls that make no re-ask
 
 - Target discovery: the interpreter and its verifier.

@@ -391,7 +391,6 @@ SCENARIO_PROD_LAYERS: dict[str, int] = {
     # Realized-operation lookup is a pure leaf over the realization model;
     # condition families derive hints from it, the state index, and the
     # observation snapshot.
-    "realized_operation": 0,
     # The reason-to-family mapping reads the state index's field labels and
     # the control structure; condition families deal from it.
     "reason_family": 0,

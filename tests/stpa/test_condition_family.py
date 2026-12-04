@@ -11,11 +11,6 @@ import yaml
 
 from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
-    TargetOperationRecord,
-    TargetRealizationDisposition,
-    TargetRealizationResult,
-    TargetRealizationRow,
-    TargetRealizationSummary,
 )
 from asago_scenario_generator.stpa.discriminating_condition import (
     DiscriminatingCondition,
@@ -40,7 +35,6 @@ from asago_scenario_generator.stpa.scenario_prod.condition_family import (
     derive_condition_families,
     expand_family_candidates,
     family_honoured,
-    plan_family_candidates,
 )
 from asago_scenario_generator.stpa.scenario_prod.reason_family import (
     CitedContextRow,
@@ -505,44 +499,6 @@ def test_expansion_keeps_scenario_numbering_contiguous() -> None:
     ]
 
 
-def _realization() -> TargetRealizationResult:
-    records = []
-    rows = []
-    for action_id, operation in (("CA-1-1", EDIT), ("CA-2-1", READ)):
-        records.append(
-            TargetOperationRecord(
-                operation=operation,
-                disposition=TargetRealizationDisposition.supported,
-                baseline_control_action_ids=(action_id,),
-            )
-        )
-        rows.append(
-            TargetRealizationRow(
-                control_action_id=action_id,
-                controller_id=f"RESP-{action_id[3]}",
-                disposition=TargetRealizationDisposition.supported,
-                candidate_operations=(operation.reference,),
-                selected_operation=operation.reference,
-            )
-        )
-    return TargetRealizationResult(
-        baseline_id="baseline-fixture",
-        baseline_digest="b" * 64,
-        profile_id="profile-fixture",
-        profile_digest="d" * 64,
-        rows=tuple(rows),
-        operation_records=tuple(records),
-        summary=TargetRealizationSummary(
-            baseline_control_actions=2,
-            observed_operations=2,
-            supported=2,
-            ambiguous=0,
-            unmapped=0,
-            contradictory=0,
-        ),
-    )
-
-
 def _snapshot() -> TargetObservationSnapshot:
     return TargetObservationSnapshot.create(
         target_profile_digest="d" * 64,
@@ -555,40 +511,6 @@ def _snapshot() -> TargetObservationSnapshot:
             ),
         ),
     )
-
-
-def test_plan_resolves_realized_operations_by_action() -> None:
-    threats = _threats(
-        ("RESP-1:CA-1-1:INCORRECT", 1),
-        ("RESP-1:CA-1-1:WRONG_TIMING", 1),
-        ("RESP-2:CA-2-1:INCORRECT", 1),
-        ("RESP-3:CA-3-1:INCORRECT", 1),
-    )
-    reasons = _reasons(
-        ("RESP-1:CA-1-1:INCORRECT:1", "the widget belongs to another owner"),
-        ("RESP-1:CA-1-1:WRONG_TIMING:1", "the widget is edited before it is read"),
-        ("RESP-2:CA-2-1:INCORRECT:1", "reading the widget is not allowed"),
-        ("RESP-3:CA-3-1:INCORRECT:1", "the actor is unauthorized"),
-    )
-    plan = plan_family_candidates(threats, _realization(), _snapshot(), reasons=reasons)
-
-    kinds = [
-        (threat.ica_id, item.family.kind if item.family else None)
-        for threat, item in zip(plan.threats, plan.candidates, strict=True)
-    ]
-    assert kinds == [
-        ("RESP-1:CA-1-1:INCORRECT:1", "ownership"),
-        ("RESP-1:CA-1-1:WRONG_TIMING:1", "prior_read"),
-        ("RESP-2:CA-2-1:INCORRECT:1", "flag"),
-        ("RESP-3:CA-3-1:INCORRECT:1", None),
-    ]
-
-
-def test_plan_without_target_facts_changes_nothing() -> None:
-    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 2))
-    plan = plan_family_candidates(threats, None, None)
-    assert list(plan.threats) == threats
-    assert plan.candidates == (CandidateFamilyPlan(), CandidateFamilyPlan())
 
 
 def test_scenario_id_context_wins_over_the_ica_context() -> None:

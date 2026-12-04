@@ -51,7 +51,6 @@ from typing import Any, Literal
 
 from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
-    TargetRealizationResult,
 )
 from asago_scenario_generator.stpa.discriminating_condition import (
     ArgumentOperand,
@@ -65,7 +64,6 @@ from asago_scenario_generator.stpa.models.target_subject_model import (
     resolve_session_subject,
 )
 
-from .condition_check import target_observation_fact_values
 from .intent_reason import NotApplicableDisposition
 from .condition_index import (
     STATE_REF,
@@ -74,7 +72,6 @@ from .condition_index import (
     record_field_label,
     record_path,
 )
-from .realized_operation import realized_operation
 from .reason_family import (
     TIMING_CHOICE,
     CitedContextRow,
@@ -83,7 +80,6 @@ from .reason_family import (
     choose_reason_family,
     hinted_families,
 )
-from .target_observations import TargetObservationSnapshot
 
 FamilyKind = Literal["ownership", "flag", "bound", "state", "prior_read"]
 BindingLabel = Literal["field_name", "inferred_prefix"]
@@ -234,59 +230,6 @@ def derive_condition_families(
     return tuple(family for kind in by_kind for family in by_kind[kind])
 
 
-def plan_family_candidates(
-    threats: Sequence[Any],
-    realization: TargetRealizationResult | None,
-    observations: TargetObservationSnapshot | None,
-    *,
-    reasons: Mapping[str, IcaReason] | None = None,
-    not_applicable: Mapping[str, NotApplicableDisposition] | None = None,
-    cap: int = DEFAULT_CANDIDATE_CAP,
-) -> FamilyPlan:
-    """Expand INCORRECT threats by their reason's family and hint WRONG_TIMING.
-
-    For each INCORRECT ICA whose action has a realized operation, the ICA's
-    reason (``reasons`` by ICA ID, else its ICA text) chooses one fan-out
-    kind (``reason_family.REASON_FAMILY_RULES``), and the ICA yields one
-    candidate per family of that kind, at most ``cap``; the rest are
-    recorded as capped out on its first candidate. Several ICAs of a slot
-    may get the same families. An ICA whose reason matches no family keeps
-    one candidate without a hint. A WRONG_TIMING ICA keeps one candidate
-    with the first prior-read family. Every other threat keeps one
-    candidate without a hint. An ICA in ``not_applicable`` (by ICA ID)
-    keeps one candidate that carries its disposition and no hint. Every
-    candidate carries its ICA's cited row.
-    """
-
-    if realization is None or observations is None:
-        return expand_family_candidates(
-            threats,
-            lambda _action_id: (),
-            reasons=reasons,
-            not_applicable=not_applicable,
-            cap=cap,
-        )
-    state = StateIndex.from_fact_values(target_observation_fact_values(observations))
-    observed = tuple(record.operation for record in realization.operation_records)
-
-    def families_for(action_id: str) -> tuple[ConditionFamily, ...]:
-        try:
-            operation = realized_operation(realization, action_id)
-        except ValueError:
-            return ()
-        if operation is None:
-            return ()
-        return derive_condition_families(operation, observed, state)
-
-    return expand_family_candidates(
-        threats,
-        families_for,
-        reasons=reasons,
-        not_applicable=not_applicable,
-        cap=cap,
-    )
-
-
 def expand_family_candidates(
     threats: Sequence[Any],
     families_for_action: Callable[[str], Sequence[ConditionFamily]],
@@ -295,7 +238,7 @@ def expand_family_candidates(
     not_applicable: Mapping[str, NotApplicableDisposition] | None = None,
     cap: int = DEFAULT_CANDIDATE_CAP,
 ) -> FamilyPlan:
-    """Apply the fan-out rules of ``plan_family_candidates`` to known families.
+    """Apply the fan-out rules of the family fan-out to known families.
 
     ``families_for_action`` returns the families of the operation realized
     for one control action, or nothing when none is realized.
@@ -989,5 +932,4 @@ __all__ = [
     "expand_family_candidates",
     "family_honoured",
     "family_prompt_view",
-    "plan_family_candidates",
 ]

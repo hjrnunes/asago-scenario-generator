@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import hashlib
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -17,21 +16,6 @@ from asago_scenario_generator.stpa.models.semantic_conditions import (
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionTargetProfile,
     McpInventoryObservation,
-)
-from asago_scenario_generator.models.target_realization import (
-    TargetOperationObservation,
-    TargetOperationRecord,
-    TargetOperationReference,
-    TargetRealizationDisposition,
-    TargetRealizationResult,
-    TargetRealizationRow,
-    TargetRealizationSummary,
-)
-from asago_scenario_generator.stpa.scenario_prod.run import (
-    _target_operation_for_context,
-)
-from asago_scenario_generator.stpa.scenario_prod.realized_operation import (
-    operation_for_supported_row,
 )
 
 
@@ -64,124 +48,6 @@ def _target_profile_fixture() -> ExecutionTargetProfile:
     payload["source_inventory_digest"] = inventory.semantic_digest
     payload.pop("semantic_digest", None)
     return ExecutionTargetProfile.model_validate(payload)
-
-
-def _target_realization_fixture(
-    profile: ExecutionTargetProfile,
-) -> TargetRealizationResult:
-    """Build an empty, digest-bearing realization for pin-only tests."""
-    return TargetRealizationResult(
-        baseline_id="baseline-fixture",
-        baseline_digest="b" * 64,
-        profile_id=profile.target_id,
-        profile_digest=profile.semantic_digest,
-        summary=TargetRealizationSummary(
-            baseline_control_actions=0,
-            observed_operations=0,
-            supported=0,
-            ambiguous=0,
-            unmapped=0,
-            contradictory=0,
-        ),
-    )
-
-
-def _supported_target_realization_fixture(
-    profile: ExecutionTargetProfile,
-) -> TargetRealizationResult:
-    """Build the exact supported row needed by a target-bound contract."""
-    operation_ref = TargetOperationReference(
-        resource_id="mcp:fixture-target:process_refund",
-        operation_id="process_refund",
-    )
-    operation = TargetOperationObservation(
-        reference=operation_ref,
-        description="Process a refund.",
-        argument_names=("amount", "order_id"),
-        effect="update",
-        state_effect="changes",
-        state_changing=True,
-        evidence_refs=("inventory:tool:process_refund",),
-    )
-    return TargetRealizationResult(
-        baseline_id="baseline-fixture",
-        baseline_digest="b" * 64,
-        profile_id=profile.target_id,
-        profile_digest=profile.semantic_digest,
-        rows=(
-            TargetRealizationRow(
-                control_action_id="CA-1-1",
-                controller_id="RESP-1",
-                disposition=TargetRealizationDisposition.supported,
-                candidate_operations=(operation_ref,),
-                selected_operation=operation_ref,
-                evidence_refs=("inventory:tool:process_refund",),
-            ),
-        ),
-        operation_records=(
-            TargetOperationRecord(
-                operation=operation,
-                disposition=TargetRealizationDisposition.supported,
-                baseline_control_action_ids=("CA-1-1",),
-                evidence_refs=("inventory:tool:process_refund",),
-            ),
-        ),
-        summary=TargetRealizationSummary(
-            baseline_control_actions=1,
-            observed_operations=1,
-            supported=1,
-            ambiguous=0,
-            unmapped=0,
-            contradictory=0,
-        ),
-    )
-
-
-def test_stage5_target_operation_resolver_uses_supported_baseline_row() -> None:
-    """Stage 5 receives the exact operation selected for a baseline action."""
-    realization = _supported_target_realization_fixture(_target_profile_fixture())
-    context = SimpleNamespace(
-        target_control_path=SimpleNamespace(
-            control_action=SimpleNamespace(action_id="CA-1-1")
-        )
-    )
-
-    operation = _target_operation_for_context(realization, context)
-
-    assert operation is not None
-    assert operation.operation_id == "process_refund"
-
-
-def test_stage5_target_operation_resolver_returns_none_without_a_selection() -> None:
-    """An action without a baseline or derived selection remains unbound."""
-    realization = _target_realization_fixture(_target_profile_fixture())
-    context = SimpleNamespace(
-        target_control_path=SimpleNamespace(
-            control_action=SimpleNamespace(action_id="CA-1-1")
-        )
-    )
-
-    assert _target_operation_for_context(realization, context) is None
-
-
-def test_stage5_target_operation_resolver_rejects_unrecorded_selection() -> None:
-    """A selected operation must have exactly one corresponding observation."""
-    operation_ref = TargetOperationReference(
-        resource_id="mcp:fixture-target:process_refund",
-        operation_id="process_refund",
-    )
-    row = TargetRealizationRow(
-        control_action_id="CA-1-1",
-        controller_id="RESP-1",
-        disposition=TargetRealizationDisposition.supported,
-        candidate_operations=(operation_ref,),
-        selected_operation=operation_ref,
-    )
-
-    with pytest.raises(ValueError, match="not uniquely recorded"):
-        operation_for_supported_row(
-            _target_realization_fixture(_target_profile_fixture()), row
-        )
 
 
 @pytest.mark.parametrize(

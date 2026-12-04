@@ -94,21 +94,6 @@ VALID_KC_SUBCODES: frozenset[str] = frozenset(
 # and are NOT part of the OWASP Agentic AI taxonomy.
 # ---------------------------------------------------------------------------
 
-KCX_SUBCODES: dict[str, str] = {
-    "KCX-PRIV": ("System has dynamic privilege tiers or permission escalation paths"),
-    "KCX-XAUTH": (
-        "System has cross-boundary credential propagation between trust domains"
-    ),
-    "KCX-PMEM": ("System has persistent memory architecture (cross-session state)"),
-    "KCX-SHMEM": ("System has shared writable memory accessible to multiple agents"),
-    "KCX-MAGENT": ("System has multi-agent or outbound inter-agent communication"),
-    "KCX-VSTORE": ("System has vector store or RAG write access"),
-    "KCX-HITL": ("System has human-in-the-loop review or approval controls"),
-    "KCX-AUDIT": ("System has exploitable audit or logging architecture"),
-    "KCX-PSTATE": (
-        "System has persistent state enabling self-model or self-preservation"
-    ),
-}
 
 KCX_PREFIX = "KCX-"
 
@@ -117,94 +102,6 @@ KCX_PREFIX = "KCX-"
 # Source of truth: profile_system.j2 KC taxonomy.
 # Used by downstream prompts to make opaque codes intelligible to the LLM.
 # ---------------------------------------------------------------------------
-
-KC_SUBCODE_NAMES: dict[str, str] = {
-    # KC1 — Language Models
-    "KC1.1": "Large Language Model (LLM)",
-    "KC1.2": "Multimodal LLM (MLLM)",
-    "KC1.3": "Small Language Model (SLM)",
-    "KC1.4": "Domain-specific or fine-tuned model",
-    # KC2 — Orchestration
-    "KC2.1": "Predefined workflows",
-    "KC2.2": "Hierarchical planning",
-    "KC2.3": "Multi-agent collaboration",
-    # KC3 — Reasoning / Planning
-    "KC3.1": "Structured planning (ReWoo, Plan-and-Execute)",
-    "KC3.2": "ReAct — interleaved reasoning and action",
-    "KC3.3": "Chain of Thought (CoT)",
-    "KC3.4": "Tree of Thoughts (ToT)",
-    # KC4 — Memory
-    "KC4.1": "In-agent, session-only memory",
-    "KC4.2": "Cross-agent, session-only memory",
-    "KC4.3": "In-agent, cross-session memory",
-    "KC4.4": "Cross-agent, cross-session memory",
-    "KC4.5": "In-agent, cross-user memory",
-    "KC4.6": "Cross-agent, cross-user memory",
-    # KC5 — Tool Integration Framework
-    "KC5.1": "Flexible libraries / SDK",
-    "KC5.2": "Managed platform",
-    "KC5.3": "Managed API",
-    # KC6 — Operational Environment
-    "KC6.1.1": "Limited API access",
-    "KC6.1.2": "Extensive API access",
-    "KC6.2.1": "Limited code execution",
-    "KC6.2.2": "Extensive code execution",
-    "KC6.3.1": "Database read-only",
-    "KC6.3.2": "Database full CRUD",
-    "KC6.3.3": "RAG context data sources",
-    "KC6.4": "Web / browser access",
-    "KC6.5": "PC / filesystem operations",
-    "KC6.6": "Critical systems (SCADA, ICS)",
-    "KC6.7": "IoT device control",
-}
-
-ZONE_DISPLAY_NAMES: dict[str, str] = {
-    "input": "Input Surfaces",
-    "reasoning": "Planning & Reasoning",
-    "tool_execution": "Tool Execution",
-    "memory": "Memory & State",
-    "inter_agent": "Inter-Agent Communication",
-}
-
-
-def build_kc_subcodes_display(kc_subcodes: list[str]) -> dict[str, str]:
-    """Build a display dict mapping each KC sub-code to its description.
-
-    Looks up each code in ``KC_SUBCODE_NAMES`` (OWASP codes) and
-    ``KCX_SUBCODES`` (asago-scenario-generator extensions).  Unknown codes fall
-    back to the code string itself.
-
-    Args:
-        kc_subcodes: List of KC sub-code strings.
-
-    Returns:
-        Dict mapping each code to its human-readable description.
-    """
-    display: dict[str, str] = {}
-    for code in kc_subcodes:
-        if code in KC_SUBCODE_NAMES:
-            display[code] = KC_SUBCODE_NAMES[code]
-        elif code in KCX_SUBCODES:
-            display[code] = KCX_SUBCODES[code]
-        else:
-            display[code] = code
-    return display
-
-
-def inject_kc_subcodes_display(data: dict) -> dict:
-    """Inject ``kc_subcodes_display`` into a dumped profile dict.
-
-    Post-processing hook for ``write_yaml`` — adds a companion
-    ``kc_subcodes_display`` field mapping each KC sub-code to its
-    human-readable description, using :func:`build_kc_subcodes_display`.
-
-    STPA and preparation persistence adapters call this shared function so
-    that the injection logic is defined in exactly one place.
-    """
-    kc_subcodes = data.get("kc_subcodes")
-    if kc_subcodes is not None:
-        data["kc_subcodes_display"] = build_kc_subcodes_display(kc_subcodes)
-    return data
 
 
 # ---------------------------------------------------------------------------
@@ -1223,34 +1120,6 @@ class EntryPoint(BaseModel):
         return {**data, "ingress_zone": zone}
 
 
-def is_attacker_accessible_ingress(
-    ep: EntryPoint,
-    active_zones: set[str] | frozenset[str] | None = None,
-) -> bool:
-    """Centralized predicate: is this entry point an attacker-accessible ingress route?
-
-    An entry point is attacker-accessible for ingress iff ALL hold:
-    - ``direction != "output"`` (not output-only)
-    - ``effective_controllability != "system"`` (not system-controlled)
-    - ``effective_ingress_zone`` is present (not None)
-    - when *active_zones* is supplied, the effective ingress zone is active
-
-    Use this single predicate everywhere attacker-accessible ingress is
-    determined: candidate expansion, coverage gap denominators, remediation
-    selection, pinned ingress generation/admission, final semantic
-    validation, and eval expected-entry-point denominators (cmps.9 third
-    review correction 2).
-    """
-    if ep.direction == "output":
-        return False
-    if ep.effective_controllability == "system":
-        return False
-    zone = ep.effective_ingress_zone
-    if zone is None:
-        return False
-    return active_zones is None or zone in active_zones
-
-
 def _coerce_entry_points(
     v: list[str | dict | EntryPoint],
 ) -> list[EntryPoint]:
@@ -1309,108 +1178,6 @@ EntryPointList = Annotated[list[EntryPoint], BeforeValidator(_coerce_entry_point
 # ---------------------------------------------------------------------------
 # Stage 1-only model (used for LLM inference to avoid schema bloat)
 # ---------------------------------------------------------------------------
-
-
-class Stage1Profile(BaseModel):
-    """Slim Stage 1-only profile for the LLM structured-output call.
-
-    Excludes Stage 2 sub-models so the schema stays small and the model
-    doesn't generate runaway output trying to fill optional nested fields.
-
-    zones_active is NOT an LLM-inferred field — it is derived from
-    kc_subcodes in to_capability_profile().
-
-    Boolean capability flags (has_persistent_memory, multi_agent, hitl)
-    are NOT declared here — they are computed from kc_subcodes on
-    CapabilityProfile (per project memory decision-boolean-flags-computed-from-kc).
-    """
-
-    entry_points: EntryPointList = Field(
-        description=(
-            "Attack entry points, each with a name, direction tag, and optional "
-            "controllability. Direction is one of: input (attacker can send data in), "
-            "output (system sends data out), bidirectional (both). Controllability "
-            "is one of: direct (user types input), indirect (attacker influences "
-            "data source), system (fully system-controlled), or null (inferred later)."
-        ),
-        min_length=1,
-    )
-    confidence: ConfidenceLevel = Field(
-        description="How well the use-case description supported Stage 1 inferences.",
-    )
-    kc_subcodes: list[str] = Field(
-        default_factory=list,
-        description=(
-            "OWASP KC (Key Component) sub-codes identifying the system's "
-            "granular capabilities. E.g. ['KC1.1', 'KC4.1', 'KC6.1.1']."
-        ),
-    )
-    tool_inventory: list[ToolInventoryEntry] = Field(
-        default_factory=list,
-        description=(
-            "Tools and APIs the system can invoke, extracted from the "
-            "use-case description.  Only populated when the system has "
-            "tool execution capability (KC5.*/KC6.* sub-codes)."
-        ),
-    )
-
-    @field_validator("tool_inventory", mode="before")
-    @classmethod
-    def normalize_redundant_tool_operations(cls, value: object) -> object:
-        """Collapse exact operation repeats at the Stage 1 provider boundary.
-
-        Structured-output schemas cannot express the domain model's tuple
-        uniqueness validator.  An exact repeated enum value carries no new
-        evidence, so normalize only that redundancy before the strict nested
-        ``ToolInventoryEntry`` validation runs.  Invalid operation values and
-        every other malformed field still reach the normal validators.
-        """
-        if not isinstance(value, list):
-            return value
-        normalized: list[object] = []
-        for item in value:
-            if not isinstance(item, dict):
-                normalized.append(item)
-                continue
-            operations = item.get("supported_operations")
-            if not isinstance(operations, (list, tuple)):
-                normalized.append(item)
-                continue
-            deduplicated = []
-            for operation in operations:
-                if operation not in deduplicated:
-                    deduplicated.append(operation)
-            normalized.append({**item, "supported_operations": deduplicated})
-        return normalized
-
-    @field_validator("kc_subcodes")
-    @classmethod
-    def validate_kc_subcodes(cls, v: list[str]) -> list[str]:
-        return _check_kc(v)
-
-    def to_capability_profile(self) -> CapabilityProfile:
-        """Promote to a full CapabilityProfile (Stage 2 fields left as None).
-
-        zones_active is derived from kc_subcodes.  Boolean flags
-        (has_persistent_memory, multi_agent, hitl) are computed properties
-        on CapabilityProfile derived solely from kc_subcodes.
-
-        Inferred profiles are always forced to ``inferred_partial``
-        completeness — the LLM cannot self-promote to
-        ``operator_confirmed_complete`` (cmps.9).
-        """
-        data = self.model_dump()
-        data["zones_active"] = derive_zones_from_kc(self.kc_subcodes)
-        # Force inferred_partial — LLM output cannot declare completeness.
-        data["entry_point_completeness"] = InventoryCompleteness.inferred_partial.value
-        data["tool_inventory_completeness"] = (
-            InventoryCompleteness.inferred_partial.value
-        )
-        data.pop("entry_point_evidence", None)
-        data.pop("tool_inventory_evidence", None)
-        data.pop("inventory_completeness", None)
-        data.pop("evidence_sources", None)
-        return CapabilityProfile(**data)
 
 
 def _check_zones(zones: set[str]) -> None:
