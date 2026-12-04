@@ -442,7 +442,7 @@ def test_a_malformed_operation_the_corrections_keep_is_a_recorded_failure(
     [removal, *_] = _normalizations(tmp_path)
     assert removal["field"] == "discriminating_condition"
     assert removal["normalized"] is None
-    assert removal["reason"] == f"condition_dropped_analytical_only:{CHECK_FAILED}"
+    assert removal["reason"] == f"condition_dropped_failure_call:{CHECK_FAILED}"
     assert [
         item["operation"]
         for item in removal["original"]["comparisons"]

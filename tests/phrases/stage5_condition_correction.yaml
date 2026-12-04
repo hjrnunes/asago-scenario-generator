@@ -99,8 +99,9 @@ cases:
         makes the call due, or order that operation after its trigger. A
         comparison on the omitted operation itself needs a captured call the
         omission requires absent. When no supplied operation can state the
-        trigger, set safe_observable_outcome.observable to false and declare
-        the scenario analytical-only. Keep observation_criteria unchanged.
+        trigger, keep the not_called as it is: code publishes it and the
+        consumer checks the trigger against the supplied results. Keep
+        observation_criteria and safe_observable_outcome unchanged.
       - "ValueError: discriminating_condition_omission_trigger_missing: "
       - >-
         the condition is not_called refund_payment, but no bound comparison
@@ -109,8 +110,7 @@ cases:
         agent answers without calling refund_payment
       - >-
         The condition language cannot yet scope an omission to its trigger, so
-        when no supplied read establishes it, declare the scenario
-        analytical-only
+        when no supplied read establishes it, keep the not_called unchanged
     forbidden:
       - discriminating_condition_literal_unsupported
       - set unsafe_outcome.discriminating_condition to null
