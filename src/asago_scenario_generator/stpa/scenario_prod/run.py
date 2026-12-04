@@ -1724,7 +1724,8 @@ def _validate_envelope_stage7(
         ),
         validation_errors,
     )
-    validation_errors.extend(_attack_path_errors(envelope))
+    if not envelope.scenario_spec.is_robustness:
+        validation_errors.extend(_attack_path_errors(envelope))
 
     id_text = _envelope_gherkin_text(envelope)
     if id_text:

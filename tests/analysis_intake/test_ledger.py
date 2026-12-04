@@ -52,8 +52,13 @@ def test_real_fixture_buckets(sparse: dict) -> None:
         == 26
     )
     assert reasons[("open", DEFERRED, "open_loss_scenario")] == 6
-    assert len(intake.realised) == 29
-    assert sum(1 for e in intake.entries if e.status == PENDING) == 29
+    assert len(intake.realised) == 45
+    assert sum(1 for e in intake.entries if e.status == PENDING) == 45
+    assert (
+        "agent_testable_scenarios",
+        DEFERRED,
+        "requires_non_adversarial_handoff",
+    ) not in reasons
 
 
 def test_excluded_and_ineligible_buckets(sparse: dict) -> None:

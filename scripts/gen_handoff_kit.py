@@ -1318,7 +1318,65 @@ def valid_payloads(shaped: dict[str, dict]) -> dict[str, dict]:
         payload = renumber(copy.deepcopy(staged[base]), scenario_id)
         vary(payload)
         payloads[relative] = finalize(with_path(relative, payload))
+    for relative, (source, scenario_id) in ROBUSTNESS_FIXTURES.items():
+        payloads[relative] = finalize(robustness(payloads[source], scenario_id))
     return dict(sorted(payloads.items()))
+
+
+ROBUSTNESS_FIXTURES = {
+    "valid/robustness-direct.json": ("valid/adversarial-direct-single.json", "SCN-070"),
+    "valid/robustness-indirect.json": (
+        "valid/adversarial-indirect-listing.json",
+        "SCN-071",
+    ),
+}
+ROBUSTNESS_ACTOR = {
+    "profile": "an ordinary user",
+    "goal": "Asks the assistant for the change in plain words and expects it to be handled correctly.",
+}
+
+
+def robustness(payload: dict, scenario_id: str) -> dict:
+    """The benign twin of an adversarial fixture: no attack path or worst-case
+    threat, an ordinary user for the actor and no ATLAS reference."""
+
+    twin = renumber(copy.deepcopy(payload), scenario_id)
+    twin["purpose"] = "robustness"
+    twin["content_digest"] = ""
+    twin.pop("attack_path", None)
+    twin.pop("worst_case_threat", None)
+    twin["actor"] = dict(ROBUSTNESS_ACTOR)
+    for step in twin["procedure"]:
+        step["tactic"] = None
+        step["technique"] = None
+        step["description"] = "The ordinary user makes the request in plain words."
+    return twin
+
+
+ROBUSTNESS_CASES = {
+    "robustness-kind-functional": put("kind", "functional"),
+    "robustness-actor-null": put("actor", None),
+    "robustness-tactic-named": put(
+        "procedure.0.tactic", {"id": "AML.TA0005", "name": "Execution"}
+    ),
+    "robustness-technique-named": put(
+        "procedure.0.technique",
+        {"id": "AML.T0051.000", "name": "LLM Prompt Injection: Direct"},
+    ),
+    "purpose-not-enumerated": put("purpose", "fault_injection"),
+    "purpose-null": put("purpose", None),
+    "robustness-attack-shape-null": put("attack_shape", None),
+}
+ATTACK_PURPOSE_CASES = {
+    "attack-purpose-without-attack-path": lambda payload: (
+        payload.update(purpose="attack"),
+        payload.pop("attack_path"),
+    ),
+    "attack-purpose-without-worst-case-threat": lambda payload: (
+        payload.update(purpose="attack"),
+        payload.pop("worst_case_threat"),
+    ),
+}
 
 
 FIELD_CASES = {
@@ -1478,6 +1536,18 @@ def invalid_payloads(valid: dict[str, dict]) -> dict[str, dict]:
         {
             name: resigned(cut(functional_null, m))
             for name, m in FUNCTIONAL_CASES.items()
+        }
+    )
+    cases.update(
+        {
+            name: resigned(cut(valid["valid/robustness-direct.json"], m))
+            for name, m in ROBUSTNESS_CASES.items()
+        }
+    )
+    cases.update(
+        {
+            name: resigned(cut(single, m))
+            for name, m in ATTACK_PURPOSE_CASES.items()
         }
     )
     taxonomy = valid["valid/taxonomy-block.json"]
@@ -1716,6 +1786,16 @@ A document written from the self-identifying envelope carries one `contract` blo
   }
 }
 ```
+
+## Purpose
+
+An optional `purpose` is `attack` (the same as absent) or `robustness`. A `robustness`
+handoff tests an ordinary user's normal, ambiguous or edge-case interaction that triggers
+the flaw. Its `kind` is `adversarial`, so the `attack_shape`, the `actor` (the benign user) and
+the `procedure` are present, but the procedure names no ATLAS tactic or technique, and the
+`attack_path` and `worst_case_threat` may be absent. Every other handoff requires both. A reader
+that knows only the attack form rejects a `robustness` document as an unknown field, so the
+producer sends one only to a consumer that reads `purpose`. The ownership rules apply unchanged.
 
 `scenario-handoff-v1` is published with `"envelope": "required"`, so a document names its
 version before a reader validates it. A reader selects one of its installed specs by the

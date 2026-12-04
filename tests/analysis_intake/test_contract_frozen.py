@@ -16,10 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 # legacy implementation.
 FROZEN = {
     "data/contracts/scenario-handoff/scenario-handoff-v1/schema.json": (
-        "4303079a05ad3bff2ea0e249bb9be05ca40d4c00242e1d4e5823023c02ef5984"
+        "41e410b7e94fc20f9cf6887f55242c0178dd091e3951d9b712b3b0226c255300"
     ),
     "data/contracts/scenario-handoff/scenario-handoff-v1/spec.json": (
-        "8fe824cfca10cfe5f28b259b2fe7570f0240feedae38a2d57a257af083a0c503"
+        "86dfb4708ff900bb22ffc5c5616c6f6cdb65cc79b322d75de84d47ec1f8f2777"
     ),
     "data/contracts/scenario-handoff/ownership-rules.json": (
         "d1c57c1298fc4eacf098508cf8294b95366a36041719bd4ebf906fb7f9e4742d"

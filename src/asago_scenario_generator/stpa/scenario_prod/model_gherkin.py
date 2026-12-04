@@ -37,6 +37,7 @@ from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 from ._constants import PROMPTS_DIR
 from .narration import (
     ATTACK_STEP,
+    USER_STEP,
     FAILURE,
     Fact,
     ScenarioFacts,
@@ -114,6 +115,8 @@ def required_citations(facts: ScenarioFacts) -> list[tuple[str, str, list[str]]]
     ]
     if facts.kind == "adversarial":
         citations.append(("when", "an attack step", facts.ids_in([ATTACK_STEP])))
+    if facts.kind == "robustness":
+        citations.append(("when", "a user step", facts.ids_in([USER_STEP])))
     return [(part, name, ids) for part, name, ids in citations if ids]
 
 
@@ -128,6 +131,7 @@ def render_gherkin_prompts(
         counts=counts,
         max_name_words=MAX_NAME_WORDS,
         max_step_words=MAX_STEP_WORDS,
+        robustness=facts.kind == "robustness",
     )
     user = loader.render_prompt(
         "stage6_gherkin_user.j2",

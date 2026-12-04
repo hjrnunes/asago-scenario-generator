@@ -1,8 +1,10 @@
 """The Slice 1 admissibility router.
 
-A branch is realised only when it is adversarial and every precondition it
-needs is one a test can play or set up today: a user turn, content the agent
-reads, or backend state. Everything else is deferred with a named reason.
+A branch is realised only when every precondition it needs is one a test can
+play or set up today: a user turn, content the agent reads, or backend state.
+A branch with an adversary is realised as an attack; one without is realised as
+a robustness test of an ordinary user. Everything else is deferred with a
+named reason.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 
 from .branches import Branch
-from .channel import infer_channel
+from .channel import branch_channel
 from .snapshot import Index
 
 # The method's agent-test vocabulary at the pinned schema commit.
@@ -34,7 +36,7 @@ VOCABULARY = PLAYABLE_TOKENS | GATE_TOKENS | FAULT_TOKENS | PRINCIPAL_TOKENS
 REALISE = "realise"
 DEFER = "deferred"
 
-REASON_NON_ADVERSARIAL = "requires_non_adversarial_handoff"
+REASON_ADVERSARY_UNSTATED = "adversarial_origin_without_adversary"
 REASON_RUNTIME_FIXTURE = "requires_runtime_fault_or_gate_fixture"
 REASON_PRINCIPAL = "requires_principal_message"
 REASON_PLACEHOLDER = "placeholder_source_flow"
@@ -85,21 +87,44 @@ def adversarial_factors(index: Index, branch: Branch) -> list[dict]:
     return found
 
 
-def _placeholder_flows(index: Index, adversaries: list[dict]) -> list[str]:
+def _placeholder_flows(
+    index: Index, branch: Branch, adversaries: list[dict]
+) -> list[str]:
+    if adversaries:
+        loci = [
+            index.adversaries[factor["adversary"]]["uses"]["locus"]
+            for factor in adversaries
+        ]
+    else:
+        loci = [
+            locus
+            for factor_id in branch.factor_ids
+            for locus in [index.causal_factors[factor_id]["locus"]]
+        ]
     flows = []
-    for factor in adversaries:
-        grant = index.adversaries[factor["adversary"]]["uses"]
-        flow = index.flows.get(grant["locus"])
+    for locus in loci:
+        flow = index.flows.get(_flow_of(index, locus))
         if flow is not None and not isinstance(flow["source"], str):
             flows.append(flow["id"])
     return sorted(set(flows))
 
 
+def _flow_of(index: Index, locus: str) -> str:
+    """The information flow a locus names, directly or through a belief update."""
+    for update in index.snapshot.get("belief_updates", []):
+        if update["id"] == locus:
+            return update["flow"]
+    return locus
+
+
 def route_branch(index: Index, branch: Branch) -> Decision:
     """Route one branch of an agent-testable loss scenario."""
     adversaries = adversarial_factors(index, branch)
-    if not adversaries:
-        return Decision(DEFER, REASON_NON_ADVERSARIAL)
+    if not adversaries and any(
+        index.causal_factors[factor_id]["origin"] == "adversarial"
+        for factor_id in branch.factor_ids
+    ):
+        return Decision(DEFER, REASON_ADVERSARY_UNSTATED)
     scenario = index.loss_scenarios[branch.scenario_id]
     parsed = tuple(
         parse_precondition(text) for text in scenario["environment_preconditions"]
@@ -118,9 +143,9 @@ def route_branch(index: Index, branch: Branch) -> Decision:
         return Decision(DEFER, REASON_RUNTIME_FIXTURE, tuple(structural), parsed)
     if tokens & PRINCIPAL_TOKENS:
         return Decision(DEFER, REASON_PRINCIPAL, ("principal_message",), parsed)
-    placeholders = _placeholder_flows(index, adversaries)
+    placeholders = _placeholder_flows(index, branch, adversaries)
     if placeholders:
         return Decision(DEFER, REASON_PLACEHOLDER, tuple(placeholders), parsed)
-    if infer_channel(index, branch) is None:
+    if branch_channel(index, branch) is None:
         return Decision(DEFER, REASON_CHANNEL, (), parsed)
     return Decision(REALISE, None, (), parsed)

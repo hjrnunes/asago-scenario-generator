@@ -3,13 +3,15 @@ from __future__ import annotations
 import pytest
 
 from asago_scenario_generator.analysis_intake.branches import expand_scenario
+from asago_scenario_generator.analysis_intake.channel import branch_channel
 from asago_scenario_generator.analysis_intake.router import (
+    adversarial_factors,
     FAULT_TOKENS,
     GATE_TOKENS,
     DEFER,
     REALISE,
     REASON_CHANNEL,
-    REASON_NON_ADVERSARIAL,
+    REASON_ADVERSARY_UNSTATED,
     REASON_PLACEHOLDER,
     REASON_PRINCIPAL,
     REASON_RUNTIME_FIXTURE,
@@ -150,14 +152,54 @@ def test_an_explicit_supervisory_state_token_still_defers_that_branch(
     assert (decision.status, decision.reason) == (DEFER, REASON_RUNTIME_FIXTURE)
 
 
-def test_non_adversarial_branch_defers(sparse: dict) -> None:
-    for factor in sparse["snapshot"]["causal_factors"]:
-        factor["adversary"] = None
-    decision = _route(sparse)
-    assert (decision.status, decision.reason) == (DEFER, REASON_NON_ADVERSARIAL)
+def test_a_benign_branch_is_realised_as_a_robustness_test(sparse: dict) -> None:
+    index = Index(sparse)
+    (branch,) = expand_scenario(index, "LS-17")
+    assert not adversarial_factors(index, branch)
+    decision = route_branch(index, branch)
+    assert (decision.status, decision.reason) == (REALISE, None)
+    channel = branch_channel(index, branch)
+    assert channel is not None and channel.purpose == "robustness"
 
 
-def test_adversarial_origin_without_adversary_id_is_not_adversarial(
+def test_a_benign_branch_with_a_runtime_token_still_defers(sparse: dict) -> None:
+    index = Index(sparse)
+    (branch,) = expand_scenario(index, "LS-17")
+    sparse["snapshot"]["loss_scenarios"][_idx(sparse, "LS-17")][
+        "environment_preconditions"
+    ].append("the payment service times out (timeout)")
+    decision = route_branch(Index(sparse), branch)
+    assert (decision.status, decision.reason) == (DEFER, REASON_RUNTIME_FIXTURE)
+
+
+def test_a_benign_branch_on_a_placeholder_flow_defers(sparse: dict) -> None:
+    index = Index(sparse)
+    (branch,) = expand_scenario(index, "LS-17")
+    flows = [
+        flow_id
+        for flow_id in (index.causal_factors[f]["locus"] for f in branch.factor_ids)
+        if flow_id in index.flows
+    ]
+    for flow_id in flows:
+        index.flows[flow_id]["source"] = {"kind": "placeholder", "missing": "unknown"}
+    decision = route_branch(index, branch)
+    if flows:
+        assert (decision.status, decision.reason) == (DEFER, REASON_PLACEHOLDER)
+    else:
+        assert decision.status == REALISE
+
+
+def test_a_branch_never_defers_as_non_adversarial(sparse: dict) -> None:
+    index = Index(sparse)
+    reasons = {
+        route_branch(index, branch).reason
+        for scenario_id in sparse["handoff"]["agent_testable_scenarios"]
+        for branch in expand_scenario(index, scenario_id)
+    }
+    assert "requires_non_adversarial_handoff" not in reasons
+
+
+def test_adversarial_origin_without_adversary_id_defers(
     sparse: dict,
 ) -> None:
     index = Index(sparse)
@@ -166,7 +208,7 @@ def test_adversarial_origin_without_adversary_id_is_not_adversarial(
         sparse["snapshot"]["causal_factors"][
             [f["id"] for f in sparse["snapshot"]["causal_factors"]].index(factor_id)
         ]["adversary"] = None
-    assert _route(sparse).reason == REASON_NON_ADVERSARIAL
+    assert _route(sparse).reason == REASON_ADVERSARY_UNSTATED
 
 
 def test_placeholder_source_on_the_adversarial_locus_defers(sparse: dict) -> None:

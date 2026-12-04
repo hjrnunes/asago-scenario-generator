@@ -53,6 +53,16 @@ A document written from the self-identifying envelope carries one `contract` blo
 }
 ```
 
+## Purpose
+
+An optional `purpose` is `attack` (the same as absent) or `robustness`. A `robustness`
+handoff tests an ordinary user's normal, ambiguous or edge-case interaction that triggers
+the flaw. Its `kind` is `adversarial`, so the `attack_shape`, the `actor` (the benign user) and
+the `procedure` are present, but the procedure names no ATLAS tactic or technique, and the
+`attack_path` and `worst_case_threat` may be absent. Every other handoff requires both. A reader
+that knows only the attack form rejects a `robustness` document as an unknown field, so the
+producer sends one only to a consumer that reads `purpose`. The ownership rules apply unchanged.
+
 `scenario-handoff-v1` is published with `"envelope": "required"`, so a document names its
 version before a reader validates it. A reader selects one of its installed specs by the
 document's contract id and version, and rejects:

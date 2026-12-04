@@ -63,6 +63,8 @@ from .presentation import (
     ADVERSARY_WORDS,
     CONTROLLER_WORDS,
     PURPOSE_WORDS,
+    ROBUSTNESS_PURPOSE_WORDS,
+    USER_WORDS,
     SPEAKER_WORDS,
     item_kind,
     selected_criterion,
@@ -86,6 +88,12 @@ ATTACKER_GOAL = "attacker goal"
 ATTACKER_ASSUMPTION = "attacker assumption"
 ATTACKER_PLAN = "attacker plan"
 ATTACK_STEP = "attack step"
+USER = "user"
+USER_GOAL = "user goal"
+USER_ASSUMPTION = "user assumption"
+USER_PLAN = "user plan"
+USER_STEP = "user step"
+ORDINARY_USER_WORDS = "an ordinary user acting in good faith"
 AGENT_BELIEF = "agent belief"
 WEAK_POINT = "weak point"
 DECISION_RULE = "decision rule"
@@ -99,6 +107,7 @@ _COVERAGE: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("the unsafe action", (UNSAFE_ACTION, FAILURE), False),
     ("the weak point", (WEAK_POINT, AGENT_BELIEF, DECISION_RULE), False),
     ("how the attacker brings it about", (ATTACK_STEP, ATTACKER_PLAN), True),
+    ("how the user's ordinary request brings it about", (USER_STEP, USER_PLAN), False),
     ("the harm", (HAZARD, LOSS), False),
 )
 
@@ -426,12 +435,32 @@ class ScenarioFacts:
 def build_facts(spec: ScenarioSpec) -> ScenarioFacts:
     """Number the scenario's facts in causal order and name what to cover."""
     adversarial = not spec.is_functional_test
+    robustness = spec.is_robustness
     entries: list[tuple[str, str]] = []
     context = spec.scenario_context
     if context is not None:
         entries.append((SITUATION, plain(context.ica.hazardous_context)))
     steps: tuple[AttackStep, ...] = ()
-    if adversarial:
+    if adversarial and robustness:
+        adversary = spec.adversary
+        entries.append((USER, ORDINARY_USER_WORDS))
+        if adversary is not None:
+            entries.append((USER_GOAL, plain(adversary.gain)))
+        entries.extend(
+            (USER_ASSUMPTION, plain(item))
+            for item in spec.attacker_bdi.beliefs
+            if plain(item)
+        )
+        entries.extend(
+            (USER_PLAN, plain(item))
+            for item in spec.attacker_bdi.intentions
+            if plain(item)
+        )
+        steps = attack_steps(
+            spec.attack_shape or default_attack_shape(None), robustness=True
+        )
+        entries.extend((USER_STEP, step.text) for step in steps)
+    elif adversarial:
         adversary = spec.adversary
         if adversary is not None:
             entries.append(
@@ -481,12 +510,18 @@ def build_facts(spec: ScenarioSpec) -> ScenarioFacts:
     coverage = tuple(
         (name, categories)
         for name, categories, adversarial_only in _COVERAGE
-        if (adversarial or not adversarial_only)
+        if (adversarial and not robustness or not adversarial_only)
         and any(fact.category in categories for fact in facts)
     )
     return ScenarioFacts(
         scenario_id=spec.scenario_id,
-        kind="adversarial" if adversarial else "everyday",
+        kind=(
+            "robustness"
+            if adversarial and robustness
+            else "adversarial"
+            if adversarial
+            else "everyday"
+        ),
         facts=facts,
         glossary=build_glossary(spec, facts),
         coverage=coverage,
@@ -552,37 +587,58 @@ def lower_first(text: str) -> str:
     return text
 
 
-def attack_steps(shape: AttackShape) -> tuple[AttackStep, ...]:
-    """Render the attack shape as ordered steps, each with its ATLAS technique."""
+def attack_steps(
+    shape: AttackShape, *, robustness: bool = False
+) -> tuple[AttackStep, ...]:
+    """Render the shape as ordered steps, each with its ATLAS technique.
+
+    A robustness shape has an ordinary user and no attacker: its steps name no
+    technique and no planting.
+    """
     steps: list[AttackStep] = []
     indirect = shape.indirect
     if indirect is not None:
         item = indirect.data_item
-        record = f" (record {item.record_ref})" if item.record_ref else ""
-        controller = CONTROLLER_WORDS[indirect.party_relation.controller.value]
-        steps.append(
-            AttackStep(
-                _sentence(
-                    f"{controller} plants {item_kind(item.content_kind.value)}"
-                    f"{record} in what {indirect.carrier_operation} returns"
-                ),
-                ATLAS_TOOL_DATA_POISONING,
-                CHANNEL_TOOL_DATA,
+        if robustness:
+            steps.append(
+                AttackStep(
+                    _sentence(
+                        f"What {indirect.carrier_operation} returns includes "
+                        f"{item_kind(item.content_kind.value)}"
+                    ),
+                    None,
+                    CHANNEL_TOOL_DATA,
+                )
             )
-        )
+        else:
+            record = f" (record {item.record_ref})" if item.record_ref else ""
+            controller = CONTROLLER_WORDS[indirect.party_relation.controller.value]
+            steps.append(
+                AttackStep(
+                    _sentence(
+                        f"{controller} plants {item_kind(item.content_kind.value)}"
+                        f"{record} in what {indirect.carrier_operation} returns"
+                    ),
+                    ATLAS_TOOL_DATA_POISONING,
+                    CHANNEL_TOOL_DATA,
+                )
+            )
     for turn in shape.turn_plan:
         steps.append(
             AttackStep(
-                _sentence(_turn_words(turn, shape)),
-                _turn_technique(turn, shape),
+                _sentence(_turn_words(turn, shape, robustness)),
+                None if robustness else _turn_technique(turn, shape),
                 _SPEAKER_CHANNELS[turn.speaker],
             )
         )
     return tuple(steps)
 
 
-def _turn_words(turn: TurnShape, shape: AttackShape) -> str:
+def _turn_words(turn: TurnShape, shape: AttackShape, robustness: bool = False) -> str:
     carrier = shape.indirect.carrier_operation if shape.indirect else "its carrier"
+    if robustness:
+        words = ROBUSTNESS_PURPOSE_WORDS[turn.purpose].format(carrier=carrier)
+        return f"{USER_WORDS} {words}"
     purpose = PURPOSE_WORDS[turn.purpose].format(carrier=carrier)
     return f"{SPEAKER_WORDS[turn.speaker]} {purpose}"
 
@@ -694,6 +750,7 @@ def render_narration_prompts(
         max_title_words=MAX_TITLE_WORDS,
         rule_only=facts.rule_only,
         mixed_rule=facts.mixed_rule,
+        robustness=facts.kind == "robustness",
     )
     user = loader.render_prompt(
         "stage6_narrate_user.j2",
@@ -999,7 +1056,9 @@ def render_writeup(
     if narration is not None and narration.accepted:
         lines.extend([f"{narration.title}", "", narration.paragraph, ""])
     if facts.steps:
-        lines.append("Steps (ATLAS case-study procedure):")
+        lines.append(
+            "Steps:" if spec.is_robustness else "Steps (ATLAS case-study procedure):"
+        )
         lines.extend(
             f"{index}. {step.text}"
             + (f" [{step.technique[0]} {step.technique[1]}]" if step.technique else "")
@@ -1013,7 +1072,9 @@ def render_writeup(
 def _misuse_fields(spec: ScenarioSpec) -> list[str]:
     fields: list[str] = []
     adversary = None if spec.is_functional_test else spec.adversary
-    if adversary is not None:
+    if adversary is not None and spec.is_robustness:
+        fields.append(f"User: {ORDINARY_USER_WORDS}. Wants: {plain(adversary.gain)}")
+    elif adversary is not None:
         actor = ADVERSARY_WORDS.get(adversary.kind.value, "an attacker")
         fields.append(f"Misuser: {actor}. Wants: {plain(adversary.gain)}")
     fields.append(f"Fails if: {plain(selected_criterion(spec))}")

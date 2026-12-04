@@ -258,6 +258,16 @@ class ScenarioSpec(BaseModel):
     )
 
     @property
+    def is_robustness(self) -> bool:
+        """An ordinary user meets the flaw: the analysis fixes no adversary."""
+        channel = (
+            None
+            if self.scenario_context is None
+            else self.scenario_context.attack_channel
+        )
+        return channel is not None and channel.purpose == "robustness"
+
+    @property
     def is_functional_test(self) -> bool:
         """``kind: none`` means nobody gains; a functional test."""
         return self.adversary is not None and self.adversary.kind is AdversaryKind.none

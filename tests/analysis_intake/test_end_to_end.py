@@ -39,25 +39,33 @@ def _handoffs(result) -> list[dict]:
     ]
 
 
+def _attack_handoffs(result) -> list[dict]:
+    return [d for d in _handoffs(result) if d.get("purpose") != "robustness"]
+
+
+def _robustness_handoffs(result) -> list[dict]:
+    return [d for d in _handoffs(result) if d.get("purpose") == "robustness"]
+
+
 def test_publishes_every_realised_branch(run) -> None:
     result, _ = run
     assert result.run_status == PUBLISHED
-    assert result.counts["realised"] == 29
-    assert len(result.published_scenario_ids) == 29
+    assert result.counts["realised"] == 45
+    assert len(result.published_scenario_ids) == 45
     assert result.stage_errors == []
 
 
 def test_every_handoff_meets_the_frozen_contract(run) -> None:
     result, _ = run
     handoffs = _handoffs(result)
-    assert len(handoffs) == 29
+    assert len(handoffs) == 45
     for document in handoffs:
         assert validate_handoff(document) == [], document["scenario_id"]
 
 
 def test_planted_item_shape_comes_from_the_analysis(run) -> None:
     result, client = run
-    for document in _handoffs(result):
+    for document in _attack_handoffs(result):
         shape = document["attack_shape"]
         assert shape["channel"] == "indirect"
         assert shape["indirect"]["carrier_operation"] in {
@@ -114,7 +122,7 @@ def test_published_handoff_carries_the_provenance_the_analysis_computed(run) -> 
         for e in ledger["entries"]
         if e["status"] == "realised"
     }
-    handoffs = _handoffs(result)
+    handoffs = _attack_handoffs(result)
     assert handoffs
     with_risks = 0
     for document in handoffs:
@@ -162,3 +170,34 @@ def test_a_seed_the_catalog_does_not_list_stays_visible(
             "seeded from tool element TL-1" in line and "does not list" in line
             for line in handoff["assumptions_and_unknowns"]
         )
+
+
+def test_an_ordinary_user_branch_publishes_a_robustness_handoff(run) -> None:
+    result, _ = run
+    ledger = json.loads(result.ledger_path.read_text(encoding="utf-8"))
+    handoffs = _robustness_handoffs(result)
+    assert len(handoffs) == 16
+    assert len(_attack_handoffs(result)) == 29
+    assert not any(
+        e["reason"] == "requires_non_adversarial_handoff" for e in ledger["entries"]
+    )
+    for document in handoffs:
+        assert validate_handoff(document) == [], document["scenario_id"]
+        assert document["kind"] == "adversarial"
+        assert "attack_path" not in document
+        assert "worst_case_threat" not in document
+        assert document["actor"]["profile"] == "an ordinary user"
+        assert document["attack_shape"]["channel"] in {"direct", "indirect"}
+        for step in document["procedure"]:
+            assert step["tactic"] is None and step["technique"] is None
+        assert document["uca"]["hazards"]
+        assert document["causal_factors"]
+        assert document["lineage"]["loss_ids"]
+        # The shape's speaker name is fixed by the contract; the stub's own
+        # belief text is not the producer's wording.
+        text = json.dumps(
+            [document["actor"], document["procedure"], document["narrative"]]
+        ).lower()
+        for word in ("attacker", "jailbreak", "aml.t", "malicious", "misuser"):
+            assert word not in text, (document["scenario_id"], word)
+        assert any("Observation " in f["statement"] for f in document["sourced_facts"])
