@@ -746,10 +746,16 @@ def _validation_retry_requested(
     """Report whether a failure belongs to the validation retry set.
 
     An undecodable body joins the set only when the policy opts in and the
-    provider answered, so the correction has a reply to carry.
+    provider answered, so the correction has a reply to carry. A body cut off
+    at the completion cap stays out: repeating it would only reach the cap
+    again.
     """
     if isinstance(error, json.JSONDecodeError):
-        return correct_undecodable and state.result is not None
+        return (
+            correct_undecodable
+            and state.result is not None
+            and getattr(state.result, "finish_reason", None) != "length"
+        )
     return bool(
         isinstance(error, ValidationError)
         or state.raw_result_validation_failed

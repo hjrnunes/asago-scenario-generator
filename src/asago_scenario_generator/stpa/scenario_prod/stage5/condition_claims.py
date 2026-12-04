@@ -213,8 +213,8 @@ def _omission_without_trigger(
     The condition language cannot scope an omission to its trigger yet, so
     the correction asks the model to ground the omission in a comparison on
     the triggering operation or declare the scenario analytical-only; a
-    condition the routing derived from a missing call carries no such
-    grounding and is judged by the consumer's gate instead.
+    bare not_called that survives its correction is not derived by code
+    either, so the scenario publishes as analytical only.
     """
 
     not_called = {
