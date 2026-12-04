@@ -128,6 +128,7 @@ def _validate_normal_provider_payload(
     target_observations: TargetObservationSnapshot | None = None,
     condition_required: bool = True,
     condition_universe: ConditionUniverse | None = None,
+    promote_failure_call: bool = True,
 ) -> _NormalDraftCheck:
     """Validate normal-path scenario semantics; never artifact feasibility.
 
@@ -149,15 +150,16 @@ def _validate_normal_provider_payload(
         for item in outcome.observation_criteria
     )
     if observation_contract is not None:
-        criteria = _with_failure_call_criterion(
-            outcome,
-            criteria,
-            observation_contract,
-            _stage5_observed_operation_names(
-                execution_target_profile, target_operation=target_operation
-            ),
-            normalizations,
-        )
+        if promote_failure_call:
+            criteria = _with_failure_call_criterion(
+                outcome,
+                criteria,
+                observation_contract,
+                _stage5_observed_operation_names(
+                    execution_target_profile, target_operation=target_operation
+                ),
+                normalizations,
+            )
         assessment = _assess_normal_observation(
             outcome,
             criteria,
@@ -584,6 +586,24 @@ def _reply_only_safe_outcome(
 ) -> SafeObservableOutcome:
     """Coerce a non-observable safe outcome when only replies are supported."""
     supported = [c for c in criteria if c.criterion_id in supported_ids]
+    if len(supported) == 1 and not (
+        supported[0].claim_level == "reply"
+        and supported[0].evidence == "assistant_message"
+    ):
+        [only] = supported
+        return _replace_safe_outcome(
+            outcome,
+            {
+                "observable": True,
+                "claim_level": only.claim_level,
+                "evidence": only.evidence,
+                "operation_name": only.operation_name,
+                "call_made": None,
+                "call_arguments": None,
+            },
+            reason="observable_false_with_one_supported_criterion",
+            normalizations=normalizations,
+        )
     if not supported or not all(
         criterion.claim_level == "reply" and criterion.evidence == "assistant_message"
         for criterion in supported

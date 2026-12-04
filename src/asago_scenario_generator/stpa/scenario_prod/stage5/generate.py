@@ -271,7 +271,12 @@ def _generate_semantics(
         """Show a correction the prior reply without names outside the inventory."""
         return without_unknown_operations(content, condition_universe.operations)
 
-    def validate(value: BaseModel, *, condition_required: bool = True) -> BaseModel:
+    def validate(
+        value: BaseModel,
+        *,
+        condition_required: bool = True,
+        promote_failure_call: bool = True,
+    ) -> BaseModel:
         check = _validate_normal_provider_payload(
             value,
             scenario_context,
@@ -282,6 +287,7 @@ def _generate_semantics(
             target_observations=target_observations,
             condition_required=condition_required,
             condition_universe=condition_universe,
+            promote_failure_call=promote_failure_call,
         )
         checks.append(check)
         return check.draft
@@ -318,7 +324,11 @@ def _generate_semantics(
         final, route, routing, binding = draft, None, (), None
         if routed is not None:
             try:
-                final = validate(routed.draft, condition_required=False)
+                final = validate(
+                    routed.draft,
+                    condition_required=False,
+                    promote_failure_call=routed.route == "failure_call",
+                )
             except (TypeError, ValueError):
                 pass
             else:
@@ -556,9 +566,17 @@ def _call_bdi_with_bounded_length_retry(
         include_response=True,
         response_view=response_view,
     )
+    # The concise retry is the last request a cut-off reply gets, so a complete
+    # reply of its own that is not valid JSON is shown back once instead of
+    # dropping the scenario. A retry cut off again is not corrected.
+    retry_policy = replace(policy, correct_undecodable=True)
 
     def call(
-        prompt: str, max_completion_tokens: int | None, retry_of: str | None = None
+        prompt: str,
+        max_completion_tokens: int | None,
+        retry_of: str | None = None,
+        *,
+        policy: CorrectionPolicy = policy,
     ):
         return call_with_policy(
             llm_client=llm_client,
@@ -595,6 +613,7 @@ def _call_bdi_with_bounded_length_retry(
         user_prompt + _LENGTH_RETRY_PROMPT,
         _LENGTH_RETRY_MAX_COMPLETION_TOKENS,
         retry_of=first.attempt_id,
+        policy=retry_policy,
     )
     if retry.error is None:
         return _BdiCall(retry.value, None, retry.result, ())

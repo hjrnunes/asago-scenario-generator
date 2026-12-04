@@ -732,6 +732,34 @@ def test_executable_command_attempt_safe_outcome_must_be_observable(
     assert _normalization_records(tmp_path) == []
 
 
+def test_a_non_observable_safe_outcome_moves_onto_the_one_supported_criterion(
+    tmp_path,
+) -> None:
+    payload = _normal_payload()
+    payload["unsafe_outcome"]["observation_criteria"] = [_ATTEMPT_CRITERION]
+    payload["unsafe_outcome"]["failure_call"] = None
+    payload["unsafe_outcome"]["safe_observable_outcome"] = (
+        _not_observable_safe_outcome()
+    )
+    payload["unsafe_outcome"]["discriminating_condition"] = ARGUMENT_CONDITION
+    client = MockLLMClient()
+    client.set_response_queue([payload])
+
+    result, error = _generate(client, tmp_path, target_operation=_target_operation())
+
+    assert error is None, error
+    assert result is not None
+    assert client.call_count == 1
+    outcome = result.safe_observable_outcome
+    assert outcome is not None and outcome.observable
+    assert (outcome.claim_level, outcome.evidence) == ("command_attempt", "tool_call")
+    assert outcome.operation_name == "refund_payment"
+    reasons = {
+        item["reason"] for item in _normalization_records(tmp_path)[0]["normalizations"]
+    }
+    assert "observable_false_with_one_supported_criterion" in reasons
+
+
 def test_normal_intention_pruning_is_recorded(tmp_path) -> None:
     payload = _normal_payload()
     payload["attacker_bdi"]["intentions"][0]["source_handles"] = [
