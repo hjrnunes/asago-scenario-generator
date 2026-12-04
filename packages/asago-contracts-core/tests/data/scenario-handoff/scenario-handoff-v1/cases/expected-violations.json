@@ -42,7 +42,7 @@
     "schema_violation:attack_path"
   ],
   "invalid/attack-path-missing.json": [
-    "schema_violation:attack_path"
+    "schema_violation:<root>"
   ],
   "invalid/attack-path-node-id-not-ap.json": [
     "schema_violation:attack_path"
@@ -61,6 +61,12 @@
   ],
   "invalid/attack-path-unsafe-action-violates-missing.json": [
     "schema_violation:attack_path"
+  ],
+  "invalid/attack-purpose-without-attack-path.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/attack-purpose-without-worst-case-threat.json": [
+    "schema_violation:<root>"
   ],
   "invalid/attack-tree-present.json": [
     "schema_violation:attack_tree"
@@ -161,6 +167,27 @@
     "schema_violation:procedure"
   ],
   "invalid/procedure-technique-without-tactic.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/purpose-not-enumerated.json": [
+    "schema_violation:purpose"
+  ],
+  "invalid/purpose-null.json": [
+    "schema_violation:purpose"
+  ],
+  "invalid/robustness-actor-null.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/robustness-attack-shape-null.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/robustness-kind-functional.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/robustness-tactic-named.json": [
+    "schema_violation:<root>"
+  ],
+  "invalid/robustness-technique-named.json": [
     "schema_violation:<root>"
   ],
   "invalid/role-turn-array.json": [
@@ -468,6 +495,6 @@
     "schema_violation:worst_case_threat"
   ],
   "invalid/worst-case-threat-missing.json": [
-    "schema_violation:worst_case_threat"
+    "schema_violation:<root>"
   ]
 }

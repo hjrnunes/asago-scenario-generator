@@ -206,11 +206,15 @@ class AttackChannelFact(ScenarioContextModel):
 
     The adversary's access in the analysis decides it, so the scenario model
     never chooses the channel. `carrier_operation` and `item_label` name where
-    and what is planted for an indirect attack.
+    and what is planted for an indirect attack. `purpose` is `robustness` when
+    the scenario has no adversary and an ordinary user meets the flaw.
     """
 
     channel: Literal["direct", "indirect"]
     actor_role: str = Field(min_length=1)
+    purpose: Literal["attack", "robustness"] = Field(
+        default="attack", exclude_if=lambda value: value == "attack"
+    )
     carrier_operation: str | None = Field(
         default=None, min_length=1, exclude_if=lambda value: value is None
     )

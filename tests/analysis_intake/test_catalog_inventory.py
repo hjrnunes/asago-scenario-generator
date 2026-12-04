@@ -101,8 +101,14 @@ def test_a_cataloged_operation_is_accepted_and_documented(
 ) -> None:
     client = AttemptClient("pay_invoice")
     result, handoffs = _run(tmp_path, _catalogued(), monkeypatch, client)
-    assert result.stage_errors == []
-    assert len(handoffs) == 29
+    # The scripted reply carries no discriminating condition, which a few of the
+    # ordinary-user scenarios need; those candidates are not published.
+    assert all(
+        error.startswith("Stage 5 BDI generation failed")
+        for error in result.stage_errors
+    )
+    assert len([h for h in handoffs if h.get("purpose") != "robustness"]) == 29
+    assert len(handoffs) + len(result.stage_errors) == 45
     for handoff in handoffs:
         assert validate_handoff(handoff) == []
         assert [op["name"] for op in handoff["documented_operations"]] == [

@@ -77,7 +77,10 @@ class StubClient:
         system = kwargs.get("system_prompt", "")
         if "Adversary record" not in system:
             raise RuntimeError("no scripted reply")
-        indirect = "attack channel: `indirect`" in system
+        indirect = (
+            "attack channel: `indirect`" in system
+            or "The channel is `indirect`" in system
+        )
         payload = stage5_payload(
             "third_party_via_content" if indirect else "external_attacker"
         )

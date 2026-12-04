@@ -151,7 +151,7 @@ def test_valid_handoff_fixtures_round_trip_with_digests(fixture: Path) -> None:
     # The three representations are all present, and the .feature companion
     # renders from the handoff alone.
     assert payload["narrative"].strip()
-    assert payload["attack_path"]
+    assert payload.get("attack_path") or payload.get("purpose") == "robustness"
     gherkin = HandoffGherkin.model_validate(payload["gherkin"])
     assert gherkin.feature.strip()
     assert gherkin.to_feature_text().startswith("Feature: ")

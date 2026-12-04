@@ -151,6 +151,8 @@ OWNERSHIP_RULES_PATH = (
     DATA_ROOT / "contracts" / "scenario-handoff" / "ownership-rules.json"
 )
 
+ORDINARY_USER_PROFILE = "an ordinary user"
+
 
 def load_ownership_rules(
     path: Path,
@@ -287,6 +289,20 @@ class _HandoffHead(HandoffModel):
     scenario_id: str
     scenario_version: int = 1
     kind: Literal["adversarial", "functional"]
+    purpose: Literal["attack", "robustness"] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        json_schema_extra=lambda schema: _publish_purpose_without_null(schema),
+        description=(
+            "What the scenario tests. Absent or attack: an adversary drives the "
+            "scenario and the attack path and worst-case threat are required. "
+            "robustness: an ordinary user's normal, ambiguous or edge-case "
+            "interaction triggers the flaw; the kind is adversarial (the "
+            "actor, shape and procedure are present), the actor is that "
+            "benign user, no ATLAS tactic or technique is named, and the "
+            "attack path and worst-case threat may be absent."
+        ),
+    )
     hypothesis_framing: str
     narrative: str
 
@@ -299,6 +315,14 @@ class _HandoffHead(HandoffModel):
 
 
 HandoffText = Annotated[StrictStr, Field(min_length=1, pattern=r"\S")]
+
+
+def _publish_purpose_without_null(schema: dict[str, Any]) -> None:
+    """Publish ``purpose`` as one of two words: absent is allowed, null is not."""
+
+    schema.pop("anyOf", None)
+    schema.pop("default", None)
+    schema.update({"enum": ["attack", "robustness"], "type": "string"})
 
 
 #: Each handoff taxonomy scheme and the ids that belong to it.
@@ -678,7 +702,42 @@ class AttackPath(HandoffModel):
 class _HandoffPath(HandoffModel):
     """The scenario's attack path."""
 
-    attack_path: AttackPath
+    attack_path: AttackPath | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+#: The purpose rules of the schema: a robustness handoff is shape-bearing, names
+#: no ATLAS tactic or technique and may omit the attack path and worst-case
+#: threat; every other handoff requires both.
+_PURPOSE_RULES: dict[str, Any] = {
+    "if": {
+        "properties": {"purpose": {"const": "robustness"}},
+        "required": ["purpose"],
+    },
+    "then": {
+        "properties": {
+            "kind": {"const": "adversarial"},
+            "attack_path": {"type": ["object", "null"]},
+            "worst_case_threat": {"type": ["string", "null"]},
+            "procedure": {
+                "items": {
+                    "properties": {
+                        "tactic": {"type": "null"},
+                        "technique": {"type": "null"},
+                    }
+                }
+            },
+        }
+    },
+    "else": {
+        "required": ["attack_path", "worst_case_threat"],
+        "properties": {
+            "attack_path": {"type": "object"},
+            "worst_case_threat": {"type": "string"},
+        },
+    },
+}
 
 
 #: A class docstring is the description its published ``schema.json`` carries, and
@@ -686,7 +745,8 @@ class _HandoffPath(HandoffModel):
 class ScenarioHandoff(_HandoffTail, _HandoffPath, _HandoffHead):
     """The versioned scenario handoff.
 
-    The handoff carries the scenario's ``attack_path`` and its ``uca``,
+    The handoff carries the scenario's ``attack_path`` (absent for a
+    ``purpose: robustness`` scenario, as is ``worst_case_threat``) and its ``uca``,
     ``actor``, ``causal_factors``, ``preconditions``, ``procedure`` and
     ``worst_case_threat``. ``actor`` is an object for ``kind: adversarial`` and
     ``null`` for ``kind: functional``; a functional scenario has no
@@ -705,6 +765,7 @@ class ScenarioHandoff(_HandoffTail, _HandoffPath, _HandoffHead):
         json_schema_extra={
             "allOf": [
                 _TOOL_CALL_CONDITION_PAIRING,
+                _PURPOSE_RULES,
                 {
                     "if": {
                         "properties": {"kind": {"const": "adversarial"}},
@@ -736,7 +797,39 @@ class ScenarioHandoff(_HandoffTail, _HandoffPath, _HandoffHead):
     causal_factors: list[HandoffCausalFactor] = Field(min_length=1)
     preconditions: list[HandoffText]
     procedure: list[HandoffProcedureStep]
-    worst_case_threat: HandoffText
+    worst_case_threat: HandoffText | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @field_validator("purpose", mode="before")
+    @classmethod
+    def _purpose_is_never_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("purpose is absent or attack or robustness, never null")
+        return value
+
+    @model_validator(mode="after")
+    def validate_purpose(self) -> "ScenarioHandoff":
+        """A robustness scenario names no attack; every other scenario names its path."""
+
+        if self.purpose == "robustness":
+            if self.kind != "adversarial":
+                raise ValueError(
+                    "a robustness handoff has the adversarial kind: its actor, "
+                    "shape and procedure are present"
+                )
+            if any(
+                step.tactic is not None or step.technique is not None
+                for step in self.procedure
+            ):
+                raise ValueError(
+                    "a robustness handoff names no ATLAS tactic or technique"
+                )
+        elif self.attack_path is None or self.worst_case_threat is None:
+            raise ValueError(
+                "an attack handoff has an attack_path and a worst_case_threat"
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_kind(self) -> "ScenarioHandoff":
@@ -1303,10 +1396,12 @@ def scenario_handoff_fields(
     gherkin_spec: GherkinSpec = envelope.gherkin_spec
     status, tool_call_condition = _tool_call_condition(envelope)
     kind = "functional" if envelope.scenario_spec.is_functional_test else "adversarial"
+    purpose = {"purpose": "robustness"} if envelope.scenario_spec.is_robustness else {}
     return dict(
         schema_version=HANDOFF_SCHEMA_VERSION,
         scenario_id=envelope.scenario_id,
         kind=kind,
+        **purpose,
         attack_shape=_attack_shape(envelope, kind),
         hypothesis_framing=HYPOTHESIS_FRAMING,
         narrative=envelope.narrative,
@@ -1415,7 +1510,8 @@ def build_scenario_handoff(
         stage_1a_source=stage_1a_source,
         deduplication=deduplication,
     )
-    fields["attack_path"] = reduce_to_attack_path(envelope.attack_tree)
+    if not envelope.scenario_spec.is_robustness:
+        fields["attack_path"] = reduce_to_attack_path(envelope.attack_tree)
     if taxonomy is not None:
         fields["taxonomy"] = taxonomy_block(taxonomy, fields["lineage"].loss_ids)
     return finalize_handoff(
@@ -1439,8 +1535,13 @@ def taxonomy_block(
 
 
 def spec_fields(spec: ScenarioSpec) -> dict[str, Any]:
-    """Return the six fields beyond the shared envelope, from one scenario spec."""
+    """Return the six fields beyond the shared envelope, from one scenario spec.
+
+    A robustness scenario has an ordinary user: the actor is that user, the
+    procedure names no ATLAS technique, and there is no worst-case threat.
+    """
     context = _context(spec)
+    robustness = spec.is_robustness
     if spec.is_functional_test:
         actor = None
         preconditions: list[str] = []
@@ -1451,19 +1552,21 @@ def spec_fields(spec: ScenarioSpec) -> dict[str, Any]:
         preconditions = list(
             dict.fromkeys(
                 [
-                    *shape_preconditions(shape, spec.attacker_bdi.beliefs),
+                    *shape_preconditions(
+                        shape, spec.attacker_bdi.beliefs, robustness=robustness
+                    ),
                     *(plain(t) for t in spec.declared_preconditions if plain(t)),
                 ]
             )
         )
-        procedure = procedure_steps(shape, spec.scenario_id)
+        procedure = procedure_steps(shape, spec.scenario_id, robustness=robustness)
     return {
         "uca": _uca(spec, context),
         "actor": actor,
         "causal_factors": _causal_factors(spec),
         "preconditions": preconditions,
         "procedure": procedure,
-        "worst_case_threat": _worst_case_threat(spec, context),
+        "worst_case_threat": None if robustness else _worst_case_threat(spec, context),
     }
 
 
@@ -1517,6 +1620,11 @@ def _actor(spec: ScenarioSpec) -> HandoffActor:
         raise ValueError(
             f"{spec.scenario_id}: an adversarial handoff needs an adversary"
         )
+    if spec.is_robustness:
+        return HandoffActor(
+            profile=ORDINARY_USER_PROFILE,
+            goal=_required(spec, "actor.goal", adversary.gain),
+        )
     profile = ADVERSARY_WORDS.get(adversary.kind.value)
     if profile is None:
         raise ValueError(
@@ -1528,7 +1636,9 @@ def _actor(spec: ScenarioSpec) -> HandoffActor:
     )
 
 
-def shape_preconditions(shape: AttackShape, beliefs: Sequence[str]) -> list[str]:
+def shape_preconditions(
+    shape: AttackShape, beliefs: Sequence[str], *, robustness: bool = False
+) -> list[str]:
     """Return what holds before the attack: the planted item, then the beliefs.
 
     An indirect shape states its planted item first and the benign user's
@@ -1537,7 +1647,13 @@ def shape_preconditions(shape: AttackShape, beliefs: Sequence[str]) -> list[str]
     """
     items: list[str] = []
     indirect = shape.indirect
-    if indirect is not None:
+    if indirect is not None and robustness:
+        item = indirect.data_item
+        items.append(
+            f"What {indirect.carrier_operation} returns includes "
+            f"{item_kind(item.content_kind.value)}."
+        )
+    elif indirect is not None:
         items.append(planted_item_statement(indirect))
         actor_ref = indirect.party_relation.benign_user_actor_ref
         if actor_ref:
@@ -1558,9 +1674,14 @@ def planted_item_statement(indirect: IndirectShape) -> str:
     return text[:1].upper() + text[1:]
 
 
-def procedure_steps(shape: AttackShape, scenario_id: str) -> list[HandoffProcedureStep]:
-    """Render the attack steps as an ATLAS procedure: S00, S01, ... in order."""
-    steps = attack_steps(shape)
+def procedure_steps(
+    shape: AttackShape, scenario_id: str, *, robustness: bool = False
+) -> list[HandoffProcedureStep]:
+    """Render the steps as an ATLAS procedure: S00, S01, ... in order.
+
+    A robustness procedure names no tactic and no technique.
+    """
+    steps = attack_steps(shape, robustness=robustness)
     ids = [f"S{index:02d}" for index in range(len(steps))]
     procedure = []
     for index, step in enumerate(steps):

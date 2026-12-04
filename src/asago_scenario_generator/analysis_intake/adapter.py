@@ -43,7 +43,7 @@ from asago_scenario_generator.stpa.models.scenario_spec import DeclaredFact
 
 from .beliefs import StatedBelief, project_branch_beliefs
 from .branches import Branch
-from .channel import ChannelFact, infer_channel
+from .channel import ChannelFact, branch_channel
 from .ledger import Intake
 from .observability import observation_facts
 from .router import Decision
@@ -121,6 +121,11 @@ def planted_item_preconditions(channel: ChannelFact) -> tuple[str, ...]:
     """The planted item as the analysis names it: verbatim label and item id."""
     if channel.channel != "indirect" or not channel.item_label:
         return ()
+    if channel.purpose == "robustness":
+        return (
+            f'The agent reads the information item "{channel.item_label}" '
+            f"({channel.item_id}), carried by information flow {channel.flow_id}.",
+        )
     return (
         f'The planted item is the information item "{channel.item_label}" '
         f"({channel.item_id}), carried by information flow {channel.flow_id}.",
@@ -178,10 +183,27 @@ def declared_facts(
             f"stpa-analysis loss scenario {branch.scenario_id}",
         )
     ]
-    if channel.channel == "indirect" and channel.flow_id:
+    if (
+        channel.channel == "indirect"
+        and channel.flow_id
+        and channel.purpose == "attack"
+    ):
         facts.append(
             fact(
                 f"Information flow {channel.flow_id} carries the planted item "
+                f'"{channel.item_label}" ({channel.item_id}) from source entity '
+                f"{channel.source_entity} to the agent.",
+                f"stpa-analysis information flow {channel.flow_id}",
+            )
+        )
+    if (
+        channel.channel == "indirect"
+        and channel.flow_id
+        and channel.purpose != "attack"
+    ):
+        facts.append(
+            fact(
+                f"Information flow {channel.flow_id} carries the item "
                 f'"{channel.item_label}" ({channel.item_id}) from source entity '
                 f"{channel.source_entity} to the agent.",
                 f"stpa-analysis information flow {channel.flow_id}",
@@ -464,7 +486,7 @@ def adapt(index: Index, intake: Intake) -> Adapted:
             controller = controller_of.get(uca["action"])
             if controller not in resp_ids:
                 continue
-            channel = infer_channel(index, branch)
+            channel = branch_channel(index, branch)
             if channel is None:
                 continue
             slot_id = f"{resp_ids[controller]}:{action_ids[uca['action']]}:{UCA_TYPE[uca['type']]}"

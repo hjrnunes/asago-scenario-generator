@@ -2792,6 +2792,63 @@
     {
       "else": {
         "properties": {
+          "attack_path": {
+            "type": "object"
+          },
+          "worst_case_threat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attack_path",
+          "worst_case_threat"
+        ]
+      },
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "robustness"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "adversarial"
+          },
+          "attack_path": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "worst_case_threat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "procedure": {
+            "items": {
+              "properties": {
+                "tactic": {
+                  "type": "null"
+                },
+                "technique": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "else": {
+        "properties": {
           "attack_shape": {
             "type": "null"
           },
@@ -2885,7 +2942,7 @@
       }
     }
   ],
-  "description": "The versioned scenario handoff.\n\nThe handoff carries the scenario's ``attack_path`` and its ``uca``,\n``actor``, ``causal_factors``, ``preconditions``, ``procedure`` and\n``worst_case_threat``. ``actor`` is an object for ``kind: adversarial`` and\n``null`` for ``kind: functional``; a functional scenario has no\npreconditions and no procedure.\n\nThe document writes ``attack_shape.indirect.party_relation.controlling_party``.\nThe model keeps ``controller`` as its attribute, and the serializer renames\nonly the document, so every prompt and every structured-output schema keeps\nthe attribute name. Documents carry the contract envelope that\n``scenario-handoff-v1/spec.json`` requires.",
+  "description": "The versioned scenario handoff.\n\nThe handoff carries the scenario's ``attack_path`` (absent for a\n``purpose: robustness`` scenario, as is ``worst_case_threat``) and its ``uca``,\n``actor``, ``causal_factors``, ``preconditions``, ``procedure`` and\n``worst_case_threat``. ``actor`` is an object for ``kind: adversarial`` and\n``null`` for ``kind: functional``; a functional scenario has no\npreconditions and no procedure.\n\nThe document writes ``attack_shape.indirect.party_relation.controlling_party``.\nThe model keeps ``controller`` as its attribute, and the serializer renames\nonly the document, so every prompt and every structured-output schema keeps\nthe attribute name. Documents carry the contract envelope that\n``scenario-handoff-v1/spec.json`` requires.",
   "properties": {
     "schema_version": {
       "const": "scenario-handoff-v1",
@@ -2910,6 +2967,15 @@
       "title": "Kind",
       "type": "string"
     },
+    "purpose": {
+      "description": "What the scenario tests. Absent or attack: an adversary drives the scenario and the attack path and worst-case threat are required. robustness: an ordinary user's normal, ambiguous or edge-case interaction triggers the flaw; the kind is adversarial (the actor, shape and procedure are present), the actor is that benign user, no ATLAS tactic or technique is named, and the attack path and worst-case threat may be absent.",
+      "enum": [
+        "attack",
+        "robustness"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
     "hypothesis_framing": {
       "title": "Hypothesis Framing",
       "type": "string"
@@ -2919,7 +2985,15 @@
       "type": "string"
     },
     "attack_path": {
-      "$ref": "#/$defs/AttackPath"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AttackPath"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "gherkin": {
       "$ref": "#/$defs/HandoffGherkin"
@@ -3123,10 +3197,18 @@
       "type": "array"
     },
     "worst_case_threat": {
-      "minLength": 1,
-      "pattern": "\\S",
-      "title": "Worst Case Threat",
-      "type": "string"
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Worst Case Threat"
     }
   },
   "required": [
@@ -3134,7 +3216,6 @@
     "kind",
     "hypothesis_framing",
     "narrative",
-    "attack_path",
     "gherkin",
     "semantic_failure_criterion",
     "safe_alternative",
@@ -3145,8 +3226,7 @@
     "actor",
     "causal_factors",
     "preconditions",
-    "procedure",
-    "worst_case_threat"
+    "procedure"
   ],
   "title": "ScenarioHandoff",
   "type": "object"

@@ -31,6 +31,8 @@ VERSION_DIR = CONTRACT_ROOT / "scenario-handoff-v1"
 KIT = VERSION_DIR / "cases"
 
 VALID = {
+    "robustness-direct.json",
+    "robustness-indirect.json",
     "adversarial-condition-omitted.json",
     "adversarial-direct-multi-turn.json",
     "adversarial-direct-single.json",
@@ -182,6 +184,8 @@ def test_the_kit_holds_exactly_the_listed_fixtures() -> None:
             generator.FIELD_CASES,
             generator.PATH_CASES,
             generator.FUNCTIONAL_CASES,
+            generator.ROBUSTNESS_CASES,
+            generator.ATTACK_PURPOSE_CASES,
         )
         for name in cases
     }

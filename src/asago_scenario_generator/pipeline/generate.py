@@ -101,6 +101,7 @@ def _attack_channel(binding: Any) -> AttackChannelFact:
     return AttackChannelFact(
         channel=fact.channel,
         actor_role=fact.actor_role,
+        purpose=fact.purpose,
         carrier_operation=fact.carrier_operation,
         item_label=fact.item_label,
     )
@@ -123,7 +124,9 @@ def _content_surface(adapted: Adapted) -> ContentSurfaceFacts:
     evidence = tuple(
         sorted(
             {
-                f"flow {b.channel.flow_id} carries content an outside party can plant"
+                f"flow {b.channel.flow_id} carries content the agent reads"
+                if b.channel.purpose == "robustness"
+                else f"flow {b.channel.flow_id} carries content an outside party can plant"
                 for b in adapted.bindings.values()
                 if b.channel.channel == "indirect" and b.channel.flow_id
             }

@@ -262,7 +262,7 @@ def test_the_schema_requires_the_shape_and_carries_its_pairings() -> None:
     assert "attack_shape" in schema["required"]
     assert schema["additionalProperties"] is False
     assert {"if", "then", "else"}.isdisjoint(schema)
-    assert len(schema["allOf"]) == 2
+    assert len(schema["allOf"]) == 3
     assert {"AttackShape", "TurnShape", "IndirectShape"} <= set(schema["$defs"])
     key = schema["$defs"]["ScenarioDeduplicationKey"]
     assert "constraint_ids" in key["properties"]
