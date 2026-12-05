@@ -58,10 +58,10 @@ from pydantic import (
 from asago_contracts_core.contract import CONTRACT as HANDOFF_CONTRACT
 from asago_contracts_core.contract import installed_specs
 from asago_contracts_core.envelope import ENVELOPE_FIELD, write_envelope
+from asago_contracts_core import CONTRACT_DIR
 from asago_contracts_core import load_ownership_rules as _shared_load_ownership_rules
 from asago_contracts_core import ownership_violations as _shared_ownership_violations
 
-from asago_scenario_generator.data.paths import DATA_ROOT
 from asago_scenario_generator.models.canonical import compute_framed_digest
 from asago_scenario_generator.stpa.discriminating_condition import (
     ConditionCheck,
@@ -145,11 +145,9 @@ HYPOTHESIS_FRAMING = (
     "an observed execution result. The producer makes no execution claim."
 )
 
-#: The ownership boundary is scenario-handoff contract data: the consumer
-#: mirrors this file byte for byte and enforces the same list.
-OWNERSHIP_RULES_PATH = (
-    DATA_ROOT / "contracts" / "scenario-handoff" / "ownership-rules.json"
-)
+#: The ownership boundary is scenario-handoff contract data, read from the
+#: shared core that every reader of the contract uses.
+OWNERSHIP_RULES_PATH = CONTRACT_DIR / "ownership-rules.json"
 
 ORDINARY_USER_PROFILE = "an ordinary user"
 

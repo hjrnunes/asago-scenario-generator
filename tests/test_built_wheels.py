@@ -4,7 +4,7 @@ The test builds the application and every workspace member into wheels from this
 checkout, installs them into a fresh environment and runs a probe from a directory
 outside the checkout in isolated mode. The probe reads each contract through the package
 that ships it. The test then compares what the probe found, file by file, with
-``data/contracts``, which stays the only maintained source.
+``data/contracts``, whose scenario-handoff entry links to the core's one copy.
 
 A wheel built from the checkout proves what the checkout packages. It does not prove what
 a published wheel carries.
@@ -71,11 +71,15 @@ print(
 
 
 def _tree(root: Path) -> dict[str, str]:
-    return {
-        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(root.rglob("*"))
-        if path.is_file()
-    }
+    """Hash every file under root, following the scenario-handoff symlink."""
+    found = {}
+    for directory, _, names in os.walk(root, followlinks=True):
+        for name in names:
+            path = Path(directory) / name
+            found[path.relative_to(root).as_posix()] = hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+    return dict(sorted(found.items()))
 
 
 def _drift(source: dict[str, str], installed: dict[str, str]) -> list[str]:
