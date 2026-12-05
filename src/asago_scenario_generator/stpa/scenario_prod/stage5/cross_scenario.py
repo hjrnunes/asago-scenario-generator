@@ -80,11 +80,6 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
 
 from asago_contracts_core import DETECTED, INCONCLUSIVE, evaluate_condition
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
-    control_action_context_rows,
-)
-from asago_scenario_generator.stpa.models.ica_enumeration import ICAEnumeration
 from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 from asago_scenario_generator.stpa.observation_contract import SafeObservableOutcome
 from asago_scenario_generator.stpa.tool_call_condition import ToolCallCondition
@@ -165,34 +160,6 @@ class CrossScenarioCheck(_ClosedModel):
             for item in self.conflicts
             if item.scenario_id == scenario_id
         ]
-
-
-def ica_process_model_contexts(
-    enumeration: ICAEnumeration, control_structure: ControlStructure
-) -> dict[str, dict[str, str]]:
-    """Return each ICA's process-model context, keyed by ICA ID.
-
-    An ICA carries its context, or only the context row it cites, which is
-    resolved against its control action's context table. An ICA that cites
-    no row, or a row that table does not hold, has no context and is left out.
-    """
-    contexts: dict[str, dict[str, str]] = {}
-    for slot in enumeration.slots:
-        rows: dict[str, dict[str, str]] | None = None
-        for ica in slot.icas:
-            context = ica.process_model_context
-            if context is None and ica.context_row is not None:
-                if rows is None:
-                    rows = {
-                        row.row_id: dict(row.assignments)
-                        for row in control_action_context_rows(
-                            control_structure, slot.control_action
-                        )
-                    }
-                context = rows.get(ica.context_row)
-            if context:
-                contexts[ica.ica_id] = dict(context)
-    return contexts
 
 
 @dataclass(frozen=True)
@@ -417,7 +384,6 @@ __all__ = [
     "SiblingPair",
     "SiblingPairs",
     "check_cross_scenario_conflicts",
-    "ica_process_model_contexts",
     "publishable_specs",
     "sibling_pairs",
     "states_safe_call",

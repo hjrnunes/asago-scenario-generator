@@ -4,22 +4,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
 
 import pytest
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlAction,
-    ControlStructure,
-    ProcessModelPart,
-    Responsibility,
-)
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICA,
-    ICAEnumeration,
-    ICASlot,
-    UCAType,
-)
 from asago_scenario_generator.stpa.infra.prompt_preflight import (
     estimate_prompt_tokens,
 )
@@ -48,7 +35,6 @@ from asago_scenario_generator.stpa.scenario_prod.reason_family import (
     IcaReason,
     choose_reason_family,
     hinted_families,
-    ica_reasons,
     reason_terms,
     reason_variable,
 )
@@ -992,120 +978,6 @@ def test_every_candidate_carries_its_icas_cited_row() -> None:
 
 
 # --- ICA reasons from the enumeration ----------------------------------------
-
-
-def _structure() -> ControlStructure:
-    return ControlStructure(
-        responsibilities=[
-            Responsibility(
-                resp_id="RESP-1",
-                description="Controller",
-                process_model_parts=[
-                    ProcessModelPart(
-                        pm_id="PM-1-1",
-                        description="Actor membership",
-                        values=["actor is owner", "actor is unauthorized"],
-                        evidence_refs=[
-                            "session:authenticated_owner_id",
-                            "state:widgets.owner_id",
-                        ],
-                    ),
-                    ProcessModelPart(
-                        pm_id="PM-1-2",
-                        description="Editing eligibility",
-                        values=["allowed", "not allowed"],
-                        evidence_refs=["state:widgets.locked"],
-                    ),
-                ],
-                control_actions=[
-                    ControlAction(
-                        ca_id="CA-1-1",
-                        description="Edit a widget",
-                        process_model_refs=["PM-1-1", "PM-1-2"],
-                    )
-                ],
-            )
-        ]
-    )
-
-
-def _ica(index: int, **values: Any) -> ICA:
-    return ICA(
-        ica_id=f"{SLOT}:{index}",
-        ica_text="Edit a widget provides an unsafe value because the actor is unauthorized.",
-        hazardous_context="Context",
-        loss_scenario="Scenario",
-        **values,
-    )
-
-
-def test_ica_reasons_resolve_the_cited_row_by_id() -> None:
-    enumeration = ICAEnumeration(
-        slots=[
-            ICASlot(
-                slot_id=SLOT,
-                responsibility="RESP-1",
-                control_action="CA-1-1",
-                uca_type=UCAType.incorrect,
-                is_na=False,
-                icas=[
-                    _ica(
-                        1,
-                        deviation="the actor is unauthorized",
-                        context_row="CA-1-1:ctx-3",
-                    ),
-                    _ica(
-                        2,
-                        context_row="CA-1-1:ctx-1",
-                        process_model_context={
-                            "PM-1-1": "actor is owner",
-                            "PM-1-2": "not allowed",
-                        },
-                    ),
-                    _ica(3, context_row="CA-1-1:ctx-9"),
-                    _ica(4),
-                    _ica(
-                        5,
-                        process_model_context={
-                            "PM-1-1": "actor is owner",
-                            "PM-1-2": "allowed",
-                        },
-                    ),
-                ],
-            )
-        ]
-    )
-    reasons = ica_reasons(enumeration, _structure())
-
-    first = reasons[f"{SLOT}:1"]
-    assert first.reason == "the actor is unauthorized"
-    assert first.row == CitedContextRow(
-        row_id="CA-1-1:ctx-3",
-        variables=(
-            ContextVariable(
-                pm_id="PM-1-1",
-                description="Actor membership",
-                value="actor is unauthorized",
-                evidence_refs=(
-                    "session:authenticated_owner_id",
-                    "state:widgets.owner_id",
-                ),
-            ),
-            ContextVariable(
-                pm_id="PM-1-2",
-                description="Editing eligibility",
-                value="allowed",
-                evidence_refs=("state:widgets.locked",),
-            ),
-        ),
-    )
-    second = reasons[f"{SLOT}:2"]
-    assert second.reason.startswith("Edit a widget provides")
-    assert [v.value for v in second.row.variables] == ["actor is owner", "not allowed"]
-    assert reasons[f"{SLOT}:3"].row is None
-    assert reasons[f"{SLOT}:4"].row is None
-    # A process-model context without a cited row ID is not a cited row.
-    assert reasons[f"{SLOT}:5"].row is None
 
 
 def test_the_cited_row_prompt_view_carries_exact_values_without_ids() -> None:
