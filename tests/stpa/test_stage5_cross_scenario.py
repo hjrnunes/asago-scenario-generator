@@ -560,7 +560,7 @@ def _run(
     client = _sibling_client()
     result = run_module.run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=3),
+        candidates=_make_ets(num_threats=3),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=run_dir,

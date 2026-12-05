@@ -22,9 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from asago_scenario_generator.stpa.models.semantic_conditions import SemanticCondition
 
 if TYPE_CHECKING:
-    from asago_scenario_generator.stpa.models.control_structure import (
-        ControlStructure,
-    )
+    from asago_scenario_generator.analysis_intake.run_input import ControlView
 
 
 class CausalFactorKind(str, Enum):
@@ -209,7 +207,7 @@ class CausalFactor(BaseModel):
 
 
 def collect_source_ids(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
 ) -> dict[CausalFactorKind, set[str]]:
     """Collect valid source identifiers per causal factor kind.
 
@@ -236,7 +234,7 @@ def collect_source_ids(
 
 
 def validate_factor_sources(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     causal_factors: Sequence[CausalFactor],
 ) -> None:
     """Validate every causal-factor source against its structural namespace.

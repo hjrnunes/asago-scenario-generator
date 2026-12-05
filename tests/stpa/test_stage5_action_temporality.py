@@ -8,11 +8,13 @@ context, so the context builder has to copy it from the control structure.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import json
 
 import pytest
 
-from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+from asago_scenario_generator.analysis_intake.run_input import ControlView
 from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionTemporality,
 )
@@ -45,19 +47,13 @@ from tests.helpers.sp3_scenario_continuity import (
 T = ControlActionTemporality
 
 
-def _structure(temporality: ControlActionTemporality | None) -> ControlStructure:
+def _structure(temporality: ControlActionTemporality | None) -> ControlView:
     """The shared fixture structure with one action of the given temporality."""
     structure = _control_structure()
     responsibility = structure.responsibilities[0]
-    action = responsibility.control_actions[0].model_copy(
-        update={"temporality": temporality}
-    )
-    return structure.model_copy(
-        update={
-            "responsibilities": [
-                responsibility.model_copy(update={"control_actions": [action]})
-            ]
-        }
+    action = replace(responsibility.control_actions[0], temporality=temporality)
+    return replace(
+        structure, responsibilities=[replace(responsibility, control_actions=[action])]
     )
 
 

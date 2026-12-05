@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
-    ControlStructure,
+    ControlView,
     CoordinationLink,
     CoordinationMechanism,
     ElementRef,
@@ -15,16 +15,9 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ControlledProcess,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICA,
-    ICAEnumeration,
-    ICASlot,
-)
-from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
-from tests.helpers.stpa_builders import make_loss_analysis
 
 
-def _make_test_control_structure() -> ControlStructure:
+def _make_test_control_structure() -> ControlView:
     """Build a control structure with 2 responsibilities, 2 CAs each, 1 coordination link."""
     cps = [
         ControlledProcess(cp_id="CP-1", description="P1"),
@@ -33,9 +26,6 @@ def _make_test_control_structure() -> ControlStructure:
     resp1 = Responsibility(
         resp_id="RESP-1",
         description="R1",
-        responsibility_constraints=[
-            {"rc_id": "RC-1-1", "description": "Must validate"}
-        ],
         process_model_parts=[ProcessModelPart(pm_id="PM-1-1", description="State")],
         control_actions=[
             ControlAction(
@@ -89,72 +79,8 @@ def _make_test_control_structure() -> ControlStructure:
         ),
         description="Link",
     )
-    return ControlStructure(
+    return ControlView(
         responsibilities=[resp1, resp2],
         controlled_processes=cps,
         coordination_links=[link],
     )
-
-
-# ICAs reference valid hazard IDs (SP2-FILL-06, SP2-FILL-07)
-
-
-class TestHazardIDValidation:
-    """ICAs reference valid hazard IDs from the loss analysis."""
-
-    def test_valid_hazard_ids_validate(self):
-        cs = _make_test_control_structure()
-        la = make_loss_analysis()
-        ica_enum = ICAEnumeration(
-            slots=[
-                ICASlot(
-                    slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
-                    responsibility="RESP-1",
-                    control_action="CA-1-1",
-                    uca_type=UCAType.not_provided,
-                    is_na=False,
-                    icas=[
-                        ICA(
-                            ica_id="RESP-1:CA-1-1:NOT_PROVIDED:1",
-                            ica_text="UCA",
-                            hazardous_context="Ctx",
-                            loss_scenario="Scenario",
-                            related_hazards=["H-1"],
-                            related_constraints=["SC-1"],
-                        )
-                    ],
-                ),
-            ]
-        )
-        # Should not raise
-        ica_enum.validate_against(la, cs)
-
-    def test_invalid_hazard_ids_rejected(self):
-        cs = _make_test_control_structure()
-        la = make_loss_analysis()
-        ica_enum = ICAEnumeration(
-            slots=[
-                ICASlot(
-                    slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
-                    responsibility="RESP-1",
-                    control_action="CA-1-1",
-                    uca_type=UCAType.not_provided,
-                    is_na=False,
-                    icas=[
-                        ICA(
-                            ica_id="RESP-1:CA-1-1:NOT_PROVIDED:1",
-                            ica_text="UCA",
-                            hazardous_context="Ctx",
-                            loss_scenario="Scenario",
-                            related_hazards=["H-99"],
-                            related_constraints=["SC-1"],
-                        )
-                    ],
-                ),
-            ]
-        )
-        try:
-            ica_enum.validate_against(la, cs)
-            assert False, "Should have raised ValueError"
-        except ValueError as e:
-            assert "related_hazards" in str(e) or "H-99" in str(e)

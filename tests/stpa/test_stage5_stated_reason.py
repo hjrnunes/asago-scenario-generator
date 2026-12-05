@@ -9,6 +9,8 @@ model unchanged, and the system prompt asks it to test that reason.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import re
 
 import pytest
@@ -72,9 +74,7 @@ def test_stage5_request_carries_the_stated_reason_and_asks_to_test_it(
     case: str,
 ) -> None:
     statement, hazardous_context = STATED_REASONS[case]
-    threat = _threat().model_copy(
-        update={"ica_text": statement, "hazardous_context": hazardous_context}
-    )
+    threat = replace(_threat(), ica_text=statement, hazardous_context=hazardous_context)
     context = build_scenario_generation_context(
         threat, _control_structure(), _loss_analysis(), scenario_id="SCN-001"
     )

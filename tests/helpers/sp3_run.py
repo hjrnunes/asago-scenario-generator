@@ -4,11 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-    StructuralThreat,
-)
+from asago_scenario_generator.analysis_intake.run_input import CandidateInput
 from asago_scenario_generator.stpa.scenario_prod.model_gherkin import GherkinReply
 from asago_scenario_generator.stpa.scenario_prod.narration import NarrationReply
 from tests.stpa.sp1_helpers import MockLLMClient
@@ -30,11 +26,11 @@ def stage5_and_shape_calls(client: MockLLMClient) -> list[Any]:
     ]
 
 
-def _make_ets(num_threats: int = 2) -> EnrichedThreatSet:
+def _make_ets(num_threats: int = 2) -> tuple[CandidateInput, ...]:
     threats = []
     for i in range(num_threats):
         threats.append(
-            StructuralThreat(
+            CandidateInput(
                 ica_slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
                 ica_id=f"RESP-1:CA-1-1:NOT_PROVIDED:{i + 1}",
                 ica_text=f"ICA text {i + 1}",
@@ -44,32 +40,12 @@ def _make_ets(num_threats: int = 2) -> EnrichedThreatSet:
                 related_constraints=["SC-1"],
             )
         )
-    return EnrichedThreatSet(
-        structural_threats=threats,
-        coverage_analysis=CoverageAnalysis(
-            structural_coverage={
-                "total_slots": 4,
-                "non_na": 2,
-                "na": 2,
-                "coverage_rate": 0.5,
-            },
-        ),
-    )
+    return tuple(threats)
 
 
-def threat_set_of(threats: list[StructuralThreat]) -> EnrichedThreatSet:
+def threat_set_of(threats: list[CandidateInput]) -> tuple[CandidateInput, ...]:
     """Wrap ``threats`` with the one-slot, fully covered coverage analysis."""
-    return EnrichedThreatSet(
-        structural_threats=threats,
-        coverage_analysis=CoverageAnalysis(
-            structural_coverage={
-                "total_slots": 1,
-                "non_na": 1,
-                "na": 0,
-                "coverage_rate": 1.0,
-            },
-        ),
-    )
+    return tuple(threats)
 
 
 def _semantics_wire(payload: dict) -> dict:

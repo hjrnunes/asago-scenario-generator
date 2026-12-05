@@ -22,7 +22,7 @@ def _client(payloads: list[dict]) -> MockLLMClient:
 def _publish(payloads: list[dict], run_dir: Path, **kwargs: object):
     return run_sp3(
         llm_client=_client(payloads),
-        enriched_threat_set=_make_ets(num_threats=len(payloads)),
+        candidates=_make_ets(num_threats=len(payloads)),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=run_dir,

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
 from asago_scenario_generator.stpa.infra.templates import TemplateLoader
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
-    ControlStructure,
+    ControlView,
     ControlledProcess,
     CoordinationLink,
     CoordinationMechanism,
@@ -20,11 +23,6 @@ from asago_scenario_generator.stpa.models.control_structure import (
     Responsibility,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-    StructuralThreat,
-)
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactorKind,
@@ -79,9 +77,7 @@ def _assembly(context: ScenarioGenerationContext):
 
 def test_target_derived_temporal_slot_builds_scenario_context() -> None:
     slot_id = "RESP-1:CA-1-1:INCORRECT:instantaneous"
-    threat = _threat().model_copy(
-        update={"ica_slot_id": slot_id, "ica_id": f"{slot_id}:1"}
-    )
+    threat = replace(_threat(), ica_slot_id=slot_id, ica_id=f"{slot_id}:1")
 
     context = build_scenario_generation_context(
         threat,
@@ -94,13 +90,9 @@ def test_target_derived_temporal_slot_builds_scenario_context() -> None:
     assert context.ica.uca_type is UCAType.incorrect
 
 
-def _coordination_control_structure() -> ControlStructure:
+def _coordination_control_structure() -> ControlView:
     """Build two exact endpoint responsibilities joined by one CL/CM path."""
-    source = (
-        _control_structure()
-        .responsibilities[0]
-        .model_copy(update={"resp_id": "RESP-1"})
-    )
+    source = replace(_control_structure().responsibilities[0], resp_id="RESP-1")
     target = Responsibility(
         resp_id="RESP-2",
         description="Verify the action against shared policy state",
@@ -123,7 +115,7 @@ def _coordination_control_structure() -> ControlStructure:
             )
         ],
     )
-    return ControlStructure(
+    return ControlView(
         responsibilities=[source, target],
         controlled_processes=[
             ControlledProcess(cp_id="CP-1", description="Payment service"),
@@ -146,8 +138,8 @@ def _coordination_control_structure() -> ControlStructure:
     )
 
 
-def _coordination_threat() -> StructuralThreat:
-    return StructuralThreat(
+def _coordination_threat() -> CandidateInput:
+    return CandidateInput(
         ica_slot_id="CL-1:CM-1:INCORRECT",
         ica_id="CL-1:CM-1:INCORRECT:1",
         ica_text="The coordination mechanism transmits an incorrect policy state.",
@@ -748,9 +740,7 @@ def test_context_stage5_derives_public_pm_annotations_from_causal_factors(
 
 
 def test_context_rejects_unknown_coordination_link() -> None:
-    threat = _coordination_threat().model_copy(
-        update={"ica_slot_id": "CL-404:CM-1:INCORRECT"}
-    )
+    threat = replace(_coordination_threat(), ica_slot_id="CL-404:CM-1:INCORRECT")
 
     with pytest.raises(ValueError, match="coordination link"):
         build_scenario_generation_context(
@@ -762,9 +752,7 @@ def test_context_rejects_unknown_coordination_link() -> None:
 
 
 def test_context_rejects_coordination_slot_with_wrong_mechanism() -> None:
-    threat = _coordination_threat().model_copy(
-        update={"ica_slot_id": "CL-1:CM-404:INCORRECT"}
-    )
+    threat = replace(_coordination_threat(), ica_slot_id="CL-1:CM-404:INCORRECT")
 
     with pytest.raises(ValueError, match="coordination mechanism"):
         build_scenario_generation_context(
@@ -777,14 +765,8 @@ def test_context_rejects_coordination_slot_with_wrong_mechanism() -> None:
 
 def test_context_rejects_dangling_coordination_endpoint() -> None:
     control_structure = _coordination_control_structure()
-    bad_link = control_structure.coordination_links[0].model_copy(
-        update={"target": "RESP-404"}
-    )
-    unchecked_structure = ControlStructure.model_construct(
-        responsibilities=control_structure.responsibilities,
-        controlled_processes=control_structure.controlled_processes,
-        coordination_links=[bad_link],
-    )
+    bad_link = replace(control_structure.coordination_links[0], target="RESP-404")
+    unchecked_structure = replace(control_structure, coordination_links=[bad_link])
 
     with pytest.raises(ValueError, match="responsibility"):
         build_scenario_generation_context(
@@ -827,12 +809,7 @@ def test_run_sp3_realizes_coordination_slot_without_relabeled_identity(
 ) -> None:
     control_structure = _coordination_control_structure()
     threat = _coordination_threat()
-    enriched = EnrichedThreatSet(
-        structural_threats=[threat],
-        coverage_analysis=CoverageAnalysis(
-            structural_coverage={"total_slots": 1, "non_na": 1, "na": 0},
-        ),
-    )
+    enriched = tuple([threat])
     client = MockLLMClient()
     client.set_response_queue(
         normal_wire_queue(
@@ -896,7 +873,7 @@ def test_run_sp3_realizes_coordination_slot_without_relabeled_identity(
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=enriched,
+        candidates=enriched,
         control_structure=control_structure,
         loss_analysis=_loss_analysis(),
         run_dir=tmp_path,
@@ -1020,7 +997,7 @@ def test_stage5_rejects_causal_factor_from_unselected_control_path() -> None:
             )
         ],
     )
-    control_structure = ControlStructure(
+    control_structure = ControlView(
         responsibilities=[*selected.responsibilities, unrelated],
         controlled_processes=selected.controlled_processes,
     )

@@ -3,10 +3,6 @@
 ``write_yaml(model, path)`` serializes a Pydantic model to YAML.
 ``write_yaml_document(document, path)`` writes a document that is already a
 mapping, such as a contract document carrying its envelope.
-``read_yaml(path, model_class)`` loads a YAML file and validates it
-against a Pydantic model class.  ``VersionChain`` publishes the successive
-versions of one artifact without writing identical copies.
-
 This is the STPA pipeline's isolated YAML persistence boundary.
 """
 
@@ -97,74 +93,3 @@ def write_yaml_document(document: Mapping[str, Any], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml_document(document), encoding="utf-8")
     return path
-
-
-class VersionChain:
-    """Publish the successive versions of one artifact, skipping identical ones.
-
-    Each step of a stage names the version it leaves, e.g.
-    ``control-structure-draft.yaml``; the canonical file holds the version in
-    force when the chain ends.  A named version is written only when its YAML
-    text differs from the text of the next version in the chain, so an absent
-    named version equals the next version present on disk, ending with the
-    canonical file.  A version still pending when the chain closes without a
-    canonical publication (a failed stage) is the last one reached and is
-    written as it is.
-    """
-
-    def __init__(self, run_dir: Path) -> None:
-        self._run_dir = Path(run_dir)
-        self._pending: tuple[str, str] | None = None
-
-    def __enter__(self) -> VersionChain:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        self.close()
-
-    def add(self, model: BaseModel, name: str) -> None:
-        """Record the version a step leaves under its own *name*."""
-        text = yaml_text(model)
-        self._settle(text)
-        self._pending = (name, text)
-
-    def publish(self, model: BaseModel, name: str) -> Path:
-        """Write the canonical *name* with the version in force."""
-        text = yaml_text(model)
-        self._settle(text)
-        return self._write(name, text)
-
-    def close(self) -> None:
-        """Write the version still pending, if any."""
-        if self._pending is not None:
-            self._write(*self._pending)
-
-    def _settle(self, next_text: str) -> None:
-        if self._pending is not None and self._pending[1] != next_text:
-            self._write(*self._pending)
-        self._pending = None
-
-    def _write(self, name: str, text: str) -> Path:
-        self._pending = None
-        path = self._run_dir / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
-
-
-def read_yaml(path: Path, model_class: type[BaseModel]) -> BaseModel:
-    """Load a YAML file and validate it against *model_class*.
-
-    Args:
-        path: Source YAML file path.
-        model_class: Pydantic model class to validate against.
-
-    Returns:
-        A validated model instance.
-
-    Raises:
-        pydantic.ValidationError: If the data does not satisfy the schema.
-    """
-    path = Path(path)
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return model_class.model_validate(raw)

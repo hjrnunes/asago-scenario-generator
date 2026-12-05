@@ -444,7 +444,7 @@ def _publish(run_dir: Path, **kwargs: Any) -> Any:
     client.set_response_for(ShapeProposal, DIRECT_REPLY)
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=2),
+        candidates=_make_ets(num_threats=2),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=run_dir,

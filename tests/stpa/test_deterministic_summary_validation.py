@@ -55,7 +55,7 @@ def test_normal_product_run_validates_deterministic_summary_without_render_calls
     client = _setup_mock_client(1)
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,

@@ -15,10 +15,10 @@ import re
 
 from hypothesis import HealthCheck, given, settings, strategies as st
 
-from asago_scenario_generator.stpa.models.loss_analysis import (
+from asago_scenario_generator.analysis_intake.run_input import (
     Hazard,
     Loss,
-    LossAnalysis,
+    LossView,
     LossProvenance,
     SecurityConstraint,
 )
@@ -112,15 +112,15 @@ class TestGherkinSpecRoundTrip:
 
 def _make_loss_analysis_with_ids(
     loss_ids: list[str], hazard_ids: list[str]
-) -> LossAnalysis:
-    """Build a LossAnalysis with the given IDs for ID-reference tests.
+) -> LossView:
+    """Build a LossView with the given IDs for ID-reference tests.
 
     Always includes at least one hazard and one security constraint to
     satisfy the model's min-items validation.
     """
     all_hazard_ids = hazard_ids if hazard_ids else ["H-0"]
     related = loss_ids[:1] if loss_ids else []
-    return LossAnalysis(
+    return LossView(
         risk_card_losses=[
             Loss(
                 loss_id=lid,

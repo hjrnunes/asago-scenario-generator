@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.analysis_intake.run_input import (
+    ControlView,
     CoordinationLink,
     Responsibility,
 )
@@ -18,7 +18,7 @@ from asago_scenario_generator.stpa.models.scenario_context import ScenarioConstr
 
 
 def populate_defender_bdi(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     target_resp_id: str,
     constraints: Sequence[ScenarioConstraint] = (),
 ) -> DefenderBDI:
@@ -70,7 +70,7 @@ def populate_defender_bdi(
 
 
 def _populate_coordination_bdi(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     link_id: str,
     constraints: Sequence[ScenarioConstraint] = (),
 ) -> DefenderBDI:
@@ -100,7 +100,7 @@ def _defender_desire(
 
 
 def _coordination_responsibilities(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     link_id: str,
 ) -> tuple[Responsibility, Responsibility]:
     """Resolve the two exact responsibility endpoints of one CL link."""
@@ -141,7 +141,7 @@ def _coordination_intentions(
 
 
 def _find_responsibility(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     resp_id: str,
 ) -> Responsibility:
     """Find a responsibility by ID in the control structure."""

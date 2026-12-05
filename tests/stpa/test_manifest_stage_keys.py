@@ -67,7 +67,7 @@ def _final_manifest(
     _write_manifest(
         run_dir=run_dir,
         llm_client=MockLLMClient(),
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         scenario_envelopes=[],

@@ -15,10 +15,15 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     CausalFactorKind,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    StructuralThreat,
-    CoverageAnalysis,
-    EnrichedThreatSet,
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlAction,
+    ControlView,
+    ControlledProcess,
+    ElementRef,
+    FeedbackChannel,
+    ProcessModelPart,
+    Responsibility,
 )
 from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 from asago_scenario_generator.stpa.scenario_prod.context import (
@@ -33,15 +38,6 @@ from asago_scenario_generator.stpa.scenario_prod.stage5.wire import (
 )
 from tests.stpa.helpers import (
     make_minimal_control_structure,
-)
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlAction,
-    ControlStructure,
-    ElementRef,
-    FeedbackChannel,
-    ProcessModelPart,
-    Responsibility,
-    ControlledProcess,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.scenario_prod.run import run_sp3
@@ -58,8 +54,8 @@ ICA_ID = "RESP-1:CA-1-1:WRONG_TIMING:1"
 _PROPOSITION = "The response exhibits the unsafe semantic behavior."
 
 
-def _threat() -> StructuralThreat:
-    return StructuralThreat(
+def _threat() -> CandidateInput:
+    return CandidateInput(
         ica_slot_id=UCA_SLOT,
         ica_id=ICA_ID,
         ica_text="Unsafe control action",
@@ -70,9 +66,9 @@ def _threat() -> StructuralThreat:
     )
 
 
-def _control_structure() -> ControlStructure:
+def _control_structure() -> ControlView:
     """RESP-1 controls CP-1 through CA-1-1, with PM-1-1 and FB-1-1."""
-    return ControlStructure(
+    return ControlView(
         responsibilities=[
             Responsibility(
                 resp_id="RESP-1",
@@ -284,7 +280,7 @@ class TestRunSp3ProductionWiring:
         control_structure = _control_structure()
         loss_analysis = make_loss_analysis()
         threats = [
-            StructuralThreat(
+            CandidateInput(
                 ica_slot_id=UCA_SLOT,
                 ica_id=ICA_ID,
                 ica_text="ICA text",
@@ -294,17 +290,7 @@ class TestRunSp3ProductionWiring:
                 related_constraints=["SC-1"],
             )
         ]
-        enriched_threat_set = EnrichedThreatSet(
-            structural_threats=threats,
-            coverage_analysis=CoverageAnalysis(
-                structural_coverage={
-                    "total_slots": 1,
-                    "non_na": 1,
-                    "na": 0,
-                    "coverage_rate": 1.0,
-                },
-            ),
-        )
+        enriched_threat_set = tuple(threats)
 
         client = MockLLMClient()
         client.set_response_queue(
@@ -369,7 +355,7 @@ class TestRunSp3ProductionWiring:
         run_dir = tmp_path / "run"
         result = run_sp3(
             llm_client=client,
-            enriched_threat_set=enriched_threat_set,
+            candidates=enriched_threat_set,
             control_structure=control_structure,
             loss_analysis=loss_analysis,
             run_dir=run_dir,

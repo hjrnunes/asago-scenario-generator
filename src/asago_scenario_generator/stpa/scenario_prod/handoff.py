@@ -68,8 +68,8 @@ from asago_scenario_generator.stpa.discriminating_condition import (
     DiscriminatingCondition,
 )
 from asago_scenario_generator.stpa.infra.yaml_io import write_yaml_document
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    LossAnalysis,
+from asago_scenario_generator.analysis_intake.run_input import (
+    LossView,
     SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.scenario_envelope import (
@@ -1234,7 +1234,6 @@ def narrative_fallback_fact(omitted: Sequence[str] = ()) -> HandoffFact:
 
 
 NARRATIVE_FALLBACK_FACT = narrative_fallback_fact()
-AUTHORITY_SUPPLIED_REVIEWED = "supplied_reviewed_constraint"
 AUTHORITY_SUPPLIED_PROPOSED = "supplied_proposed_constraint"
 AUTHORITY_DERIVED_PROPOSED = "derived_proposed_constraint"
 AUTHORITY_UNSOURCED = "unsourced_constraint"
@@ -1248,25 +1247,22 @@ def _constraint_authority(
 
     ``record`` is the loss-analysis constraint the scenario-context
     constraint came from; ``stage_1a_source`` is the run's Stage 1a
-    acceptance record (``pinned`` when the graph was supplied and reviewed
-    offline, ``derived`` when it was generated), or ``None`` when the caller
-    does not report one.  A derived graph is always restamped ``proposed`` by
-    deterministic code, so a reviewed-looking record on a derived run is
-    contradictory evidence and never publishes as reviewed.
+    acceptance record (``pinned`` when the graph was supplied, ``derived`` when
+    it was generated), or ``None`` when the caller does not report one.  An
+    analysis constraint carries no review stamp, so it never publishes as
+    reviewed.
     """
     if record is None:
         # Without the source record the constraint cannot be claimed reviewed.
         return AUTHORITY_UNSOURCED
     if stage_1a_source == "derived":
         return AUTHORITY_DERIVED_PROPOSED
-    if record.effective_direction_authority == "reviewed":
-        return AUTHORITY_SUPPLIED_REVIEWED
     return AUTHORITY_SUPPLIED_PROPOSED
 
 
 def _sourced_facts(
     envelope: ScenarioEnvelope,
-    loss_analysis: LossAnalysis | None,
+    loss_analysis: LossView | None,
     stage_1a_source: Stage1aSource | None,
 ) -> list[HandoffFact]:
     spec = envelope.scenario_spec
@@ -1379,7 +1375,7 @@ def _observation_metadata(envelope: ScenarioEnvelope) -> HandoffObservation | No
 def scenario_handoff_fields(
     envelope: ScenarioEnvelope,
     *,
-    loss_analysis: LossAnalysis | None = None,
+    loss_analysis: LossView | None = None,
     environment_bound: bool = False,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1466,7 +1462,7 @@ def _tool_call_condition(
 def build_scenario_handoff(
     envelope: ScenarioEnvelope,
     *,
-    loss_analysis: LossAnalysis | None = None,
+    loss_analysis: LossView | None = None,
     environment_bound: bool = False,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1823,7 +1819,6 @@ def read_handoff_document(document: Mapping[str, Any]) -> ScenarioHandoff:
 __all__ = [
     "AUTHORITY_DERIVED_PROPOSED",
     "AUTHORITY_SUPPLIED_PROPOSED",
-    "AUTHORITY_SUPPLIED_REVIEWED",
     "AUTHORITY_UNSOURCED",
     "AttackPath",
     "HANDOFF_DIGEST_DOMAIN",

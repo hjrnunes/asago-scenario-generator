@@ -23,20 +23,17 @@ import re
 
 from hypothesis import HealthCheck, given, settings, strategies as st
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
-    ControlStructure,
+    ControlView,
+    ControlledProcess,
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
     Responsibility,
-    ControlledProcess,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    EnrichedThreatSet,
-    StructuralThreat,
-)
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
@@ -83,7 +80,7 @@ def _make_cs(
     n_resps: int = 2,
     n_pms: int = 2,
     n_cas: int = 2,
-) -> ControlStructure:
+) -> ControlView:
     """Build a deterministic control structure for property tests."""
     cps = [ControlledProcess(cp_id="CP-1", description="Interface")]
     responsibilities = []
@@ -119,7 +116,7 @@ def _make_cs(
                 ],
             )
         )
-    return ControlStructure(responsibilities=responsibilities, controlled_processes=cps)
+    return ControlView(responsibilities=responsibilities, controlled_processes=cps)
 
 
 def _make_threat(
@@ -129,9 +126,9 @@ def _make_threat(
     ica_id_suffix: int = 1,
     related_hazards: list[str] | None = None,
     related_constraints: list[str] | None = None,
-) -> StructuralThreat:
+) -> CandidateInput:
     slot = f"{resp_id}:{ca_id}:{ica_type.value}"
-    return StructuralThreat(
+    return CandidateInput(
         ica_slot_id=slot,
         provenance="structural",
         ica_id=f"{slot}:{ica_id_suffix}",
@@ -143,7 +140,9 @@ def _make_threat(
     )
 
 
-def _make_ets(threats: list[StructuralThreat] | None = None) -> EnrichedThreatSet:
+def _make_ets(
+    threats: list[CandidateInput] | None = None,
+) -> tuple[CandidateInput, ...]:
     return threat_set_of(threats or [_make_threat()])
 
 

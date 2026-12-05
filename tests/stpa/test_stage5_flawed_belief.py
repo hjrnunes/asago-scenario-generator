@@ -11,6 +11,8 @@ is offline and uses synthetic replies.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -137,15 +139,14 @@ def test_the_model_chooses_for_feedback_whose_variable_is_off_the_path() -> None
     context = _wrong_timing_context()
     structure = _wrong_timing_assembly(context).control_structure
     responsibility = structure.responsibilities[0]
-    moved = responsibility.model_copy(
-        update={
-            "feedback_channels": [
-                channel.model_copy(update={"updates": "PM-9-9"})
-                for channel in responsibility.feedback_channels
-            ]
-        }
+    moved = replace(
+        responsibility,
+        feedback_channels=[
+            replace(channel, updates="PM-9-9")
+            for channel in responsibility.feedback_channels
+        ],
     )
-    structure = structure.model_copy(update={"responsibilities": [moved]})
+    structure = replace(structure, responsibilities=[moved])
 
     frame = build_flawed_belief_frame(
         _causal_source_choices(context), context, structure

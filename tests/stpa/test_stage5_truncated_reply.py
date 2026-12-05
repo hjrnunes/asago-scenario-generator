@@ -102,7 +102,7 @@ def test_a_truncated_reply_is_retried_concisely_and_recovers(tmp_path: Path) -> 
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -125,7 +125,7 @@ def test_a_failed_retry_after_a_truncated_reply_does_not_stop_later_threats(
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=2),
+        candidates=_make_ets(num_threats=2),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -158,7 +158,7 @@ def test_the_concise_retry_names_the_truncated_attempt_it_repeats(
 
     run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,

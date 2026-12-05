@@ -1149,7 +1149,7 @@ def test_the_run_sends_each_candidates_cited_row_to_stage5(tmp_path) -> None:
     client = _setup_mock_client(2)
     run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=2),
+        candidates=_make_ets(num_threats=2),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
