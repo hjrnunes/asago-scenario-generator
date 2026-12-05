@@ -30,7 +30,6 @@ from asago_scenario_generator.analysis_intake.run_input import (
     SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.ica_enumeration import ICA, ICASlot
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 
 
@@ -81,42 +80,6 @@ def make_minimal_control_structure() -> ControlView:
                 ],
             )
         ],
-    )
-
-
-def make_ica(
-    ica_id: str = "RESP-1:CA-1-1:NOT_PROVIDED:1",
-    related_hazards: list[str] | None = None,
-    related_constraints: list[str] | None = None,
-) -> ICA:
-    """Build a minimal valid ICA with default hazard and constraint references."""
-    return ICA(
-        ica_id=ica_id,
-        ica_text="Unsafe control action",
-        hazardous_context="Context",
-        loss_scenario="Scenario",
-        related_hazards=related_hazards or ["H-1"],
-        related_constraints=related_constraints or ["SC-1"],
-    )
-
-
-def make_ica_slot(
-    slot_id: str = "RESP-1:CA-1-1:NOT_PROVIDED",
-    is_na: bool = False,
-    icas: list[ICA] | None = None,
-    na_justification: str | None = None,
-    uca_type: UCAType = UCAType.not_provided,
-) -> ICASlot:
-    """Build a minimal valid ICASlot with default responsibility and control action."""
-    return ICASlot(
-        slot_id=slot_id,
-        responsibility="RESP-1",
-        coordination_link=None,
-        control_action="CA-1-1",
-        uca_type=uca_type,
-        is_na=is_na,
-        icas=icas if icas is not None else ([] if is_na else [make_ica()]),
-        na_justification=na_justification,
     )
 
 

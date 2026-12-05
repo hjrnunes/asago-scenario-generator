@@ -1,39 +1,19 @@
 """Shared helpers for run manifest construction.
 
-Provides the model hashing and per-stage call counting that the STPA stage
+Provides the per-stage call counting that the STPA stage
 runners record in their manifests.
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from asago_scenario_generator.stpa.infra.call_log import read_call_entries
 
-__all__ = ["hash_model", "count_calls_by_stage"]
-
-
-def hash_model(model: Any) -> str:
-    """Compute SHA-256 hash of a Pydantic model's YAML representation.
-
-    Args:
-        model: A Pydantic model (or any object with ``model_dump``).
-
-    Returns:
-        A hex SHA-256 digest string.
-    """
-    content = yaml.dump(
-        model.model_dump(mode="json", exclude_none=True),
-        default_flow_style=False,
-        sort_keys=True,
-        allow_unicode=True,
-    )
-    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+__all__ = ["count_calls_by_stage"]
 
 
 def _entry_token_total(entry: Mapping[str, Any]) -> int:
