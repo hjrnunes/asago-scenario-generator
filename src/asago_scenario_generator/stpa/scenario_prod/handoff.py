@@ -58,8 +58,8 @@ from pydantic import (
 from asago_contracts_core.contract import CONTRACT as HANDOFF_CONTRACT
 from asago_contracts_core.contract import installed_specs
 from asago_contracts_core.envelope import ENVELOPE_FIELD, write_envelope
-from asago_handoff import load_ownership_rules as _shared_load_ownership_rules
-from asago_handoff import ownership_violations as _shared_ownership_violations
+from asago_contracts_core import load_ownership_rules as _shared_load_ownership_rules
+from asago_contracts_core import ownership_violations as _shared_ownership_violations
 
 from asago_scenario_generator.data.paths import DATA_ROOT
 from asago_scenario_generator.models.canonical import compute_framed_digest
@@ -159,7 +159,7 @@ def load_ownership_rules(
 ) -> tuple[frozenset[str], tuple[tuple[str, re.Pattern[str]], ...]]:
     """Read forbidden keys and ``(code, pattern)`` prose rules from one rules file.
 
-    The walker and the rules reader live in ``asago_handoff``, the package the
+    The walker and the rules reader live in ``asago_contracts_core``, the package the
     consumer and the orchestrator read too, so every reader enforces one
     boundary. Keys are field names only artifact design may own, at any depth;
     each pattern's code is the ``prose_hiding:<code>`` violation it reports and
@@ -936,7 +936,7 @@ def handoff_ownership_violations(payload: dict[str, Any]) -> list[str]:
     contract kit can assert an exact expected set. An empty list means the
     boundary holds.
 
-    ``asago_handoff`` walks the payload; this function keeps the producer's
+    ``asago_contracts_core`` walks the payload; this function keeps the producer's
     code-list interface for its own callers and tests.
     """
     return [violation.code for violation in _shared_ownership_violations(payload)]

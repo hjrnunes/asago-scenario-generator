@@ -19,9 +19,7 @@ from pathlib import Path
 
 from asago_contracts_core import spec_digest
 
-from asago_scenario_generator.stpa.scenario_prod.feature_companion import (
-    feature_matches,
-)
+from asago_contracts_core import feature_violations
 from asago_scenario_generator.stpa.discriminating_condition import (
     DiscriminatingCondition,
     canonical_comparisons,
@@ -57,6 +55,11 @@ README_NAME = "README.md"
 #: The spec requires the envelope, so a reader never guesses a version from the
 #: payload.
 ENVELOPE_MODE = "required"
+
+
+def feature_matches(gherkin, text):
+    """Whether a feature file holds the handoff's Gherkin block."""
+    return not feature_violations(gherkin.model_dump(mode="json"), text)
 
 
 def dump(value: object) -> str:
@@ -1545,10 +1548,7 @@ def invalid_payloads(valid: dict[str, dict]) -> dict[str, dict]:
         }
     )
     cases.update(
-        {
-            name: resigned(cut(single, m))
-            for name, m in ATTACK_PURPOSE_CASES.items()
-        }
+        {name: resigned(cut(single, m)) for name, m in ATTACK_PURPOSE_CASES.items()}
     )
     taxonomy = valid["valid/taxonomy-block.json"]
     cases.update(

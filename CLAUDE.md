@@ -52,9 +52,7 @@ own documents.
 Run from the intended checkout. Check CLI `--help` for current flags.
 This repository resolves nothing from the consumer, so sync it without a
 consumer checkout beside it. The dependency runs one way only: the consumer
-resolves this checkout by path. Target-discovery work and `asago-orch doctor`
-need the MCP SDK from the `target-discovery` extra, and only `--all-extras`
-installs it; a plain `uv sync --locked` prunes the extra.
+resolves this checkout by path.
 
 ```bash
 uv sync --locked --all-extras

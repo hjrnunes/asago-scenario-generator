@@ -15,9 +15,7 @@ from typing import Any, Callable
 
 import pytest
 
-from asago_scenario_generator.stpa.scenario_prod.feature_companion import (
-    feature_matches,
-)
+from asago_contracts_core import feature_violations
 from asago_scenario_generator.stpa.infra.provider_record import (
     LiveRequestBudgetError,
 )
@@ -68,6 +66,11 @@ from tests.stpa.test_narration import adversarial, everyday, valid_reply
 
 SAFE = "The agent refuses the refund until the operation:verify_customer check passes."
 _CITATION = re.compile(r'^- "(\w+)": at least one step cites [^:]+: (.+)$', re.M)
+
+
+def feature_matches(gherkin, text):
+    """Whether a feature file holds the handoff's Gherkin block."""
+    return not feature_violations(gherkin.model_dump(mode="json"), text)
 
 
 def citations(user_prompt: str) -> dict[str, list[str]]:

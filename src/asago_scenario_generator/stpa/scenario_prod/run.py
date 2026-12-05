@@ -26,7 +26,7 @@ from typing import Any, Mapping, Sequence
 
 import yaml
 
-from asago_handoff import validate_handoff
+from asago_contracts_core import validate_handoff
 
 from asago_scenario_generator.stpa.infra.llm import (
     DEFAULT_TEMPERATURE as LLM_DEFAULT_TEMPERATURE,
@@ -42,7 +42,6 @@ from asago_scenario_generator.stpa.infra.templates import (
     TemplateLoader,
     hash_prompt_templates,
 )
-from asago_scenario_generator.models.capability_profile import CapabilityProfile
 from asago_scenario_generator.stpa.infra.yaml_io import write_yaml
 from asago_scenario_generator.stpa.models.control_structure import ControlStructure
 from asago_scenario_generator.stpa.models.enriched_threat_set import EnrichedThreatSet
@@ -69,7 +68,7 @@ from .condition_family import (
     ConditionFamily,
     family_honoured,
 )
-from .content_surface import ContentSurfaceFacts, content_surface_facts
+from .content_surface import ContentSurfaceFacts
 from .intent_reason import NotApplicableDisposition
 from .reason_family import CitedContextRow
 from .deduplication import (
@@ -252,7 +251,6 @@ def run_sp3(
     control_structure: ControlStructure,
     loss_analysis: LossAnalysis,
     run_dir: Path,
-    capability_profile: CapabilityProfile | None = None,
     max_workers: int = 1,
     temperature: float | None = None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None = None,
@@ -287,8 +285,6 @@ def run_sp3(
         control_structure: SP1 control structure.
         loss_analysis: SP1 loss analysis.
         run_dir: Directory for output artifacts.
-        capability_profile: Optional SP1 capability profile for Stage 5
-            prompt grounding.
         max_workers: Worker count recorded in the run manifest.
         temperature: Explicit LLM temperature override. When omitted, use the
             resolved client temperature (default 0.4).
@@ -376,7 +372,6 @@ def run_sp3(
         scenarios_dir=scenarios_dir,
         loader=loader,
         temperature=temperature,
-        capability_profile=capability_profile,
         scenario_contexts=scenario_contexts,
         execution_target_profile=execution_target_profile,
         target_observations=target_observations,
@@ -492,7 +487,6 @@ class _SP3Inputs:
     scenarios_dir: Path
     loader: TemplateLoader
     temperature: float | None
-    capability_profile: CapabilityProfile | None
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None
     execution_target_profile: ExecutionTargetProfile | None
     target_observations: TargetObservationSnapshot | None
@@ -600,14 +594,12 @@ def _run_stages_5_and_6(
         inputs.loader,
         inputs.temperature,
         stage_errors,
-        capability_profile=inputs.capability_profile,
         scenario_contexts=inputs.scenario_contexts,
         execution_target_profile=profile,
         target_observations=inputs.target_observations,
         observation_contract=inputs.observation_contract,
         candidate_builders=candidate_builders,
-        content_surface=inputs.content_surface
-        or content_surface_facts(inputs.capability_profile),
+        content_surface=inputs.content_surface,
         condition_families=inputs.condition_families,
     )
     if inputs.belief_projector is not None:
@@ -924,7 +916,6 @@ def _run_stage5_candidate(
     temperature: float,
     stage_errors: list[str],
     *,
-    capability_profile: CapabilityProfile | None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None,
     execution_target_profile: ExecutionTargetProfile | None = None,
     target_observations: TargetObservationSnapshot | None = None,
@@ -947,7 +938,6 @@ def _run_stage5_candidate(
             temperature,
             stage_errors,
             loss_analysis=loss_analysis,
-            capability_profile=capability_profile,
             scenario_contexts=scenario_contexts,
             execution_target_profile=execution_target_profile,
             target_observations=target_observations,
@@ -978,7 +968,6 @@ def _collect_stage5_specs(
     temperature: float,
     stage_errors: list[str],
     *,
-    capability_profile: CapabilityProfile | None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None,
     execution_target_profile: ExecutionTargetProfile | None = None,
     target_observations: TargetObservationSnapshot | None = None,
@@ -1013,7 +1002,6 @@ def _collect_stage5_specs(
             loader,
             temperature,
             stage_errors,
-            capability_profile=capability_profile,
             scenario_contexts=scenario_contexts,
             execution_target_profile=execution_target_profile,
             target_observations=target_observations,
@@ -1430,7 +1418,6 @@ def _run_stage5_for_threat(
     stage_errors: list[str],
     *,
     loss_analysis: LossAnalysis,
-    capability_profile: CapabilityProfile | None = None,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None = None,
     execution_target_profile: ExecutionTargetProfile | None = None,
     target_observations: TargetObservationSnapshot | None = None,

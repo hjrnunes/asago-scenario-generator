@@ -12,7 +12,6 @@ dependencies = [
     # set and the envelope writer from the shared core, so the app names it directly
     # instead of relying on another dependency's resolution.
     "asago-contracts-core>=0.1,<0.2",
-    "asago-handoff>=0.1,<0.2",
     "jinja2>=3.1",
     "jsonschema>=4.0",
     "pydantic>=2.0",
@@ -26,19 +25,12 @@ dev = [
     "pytest",
     "ruff",
 ]
-# The scanner is the workspace member packages/asago-target-discovery; the
-# extra keeps installing it together with the MCP SDK its transport imports.
-target-discovery = [
-    "asago-target-discovery>=0.1,<0.2",
-    "mcp>=1.9.0,<2",
-]
 
 [project.scripts]
 asago-scenario-generator = "asago_scenario_generator.cli:app"
 
 [dependency-groups]
 dev = [
-    "asago-target-discovery>=0.1,<0.2",
     "hypothesis>=6.164.0",
     "pytest-xdist>=3.8.0",
     "ruff",
@@ -51,12 +43,6 @@ exclude-newer = "7 days"
 # The contracts core: the shared handoff validator, canonical JSON, the installed spec
 # reader and the envelope. The app reads it.
 asago-contracts-core = { workspace = true }
-asago-handoff = { workspace = true }
-# The scanner's workspace member: the app lists it in its target-discovery extra
-# and in its dev group, and the member depends back on the app for the STPA
-# models it reads.
-asago-target-discovery = { workspace = true }
-
 # Keep bulky non-package directories out of mutate4py's workspace
 # discovery and per-worker tree copies (the tool skips excluded dirs in
 # both).

@@ -1,12 +1,7 @@
-"""Control-structure, capability-profile, and loss-analysis builders that test modules share."""
+"""Control-structure and loss-analysis builders that test modules share."""
 
 from __future__ import annotations
 
-from asago_scenario_generator.models.capability_profile import (
-    CapabilityProfile,
-    EntryPoint,
-    ToolInventoryEntry,
-)
 from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,
@@ -24,23 +19,6 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ReferenceType,
     Responsibility,
 )
-
-
-def make_capability_profile(
-    kc_subcodes: list[str] | None = None,
-) -> CapabilityProfile:
-    """Build a valid CapabilityProfile for template rendering tests."""
-    return CapabilityProfile(
-        zones_active=["input", "reasoning", "tool_execution"],
-        entry_points=[
-            EntryPoint(name="User chat", direction="input", controllability="direct"),
-        ],
-        confidence="medium",
-        kc_subcodes=kc_subcodes or ["KC1.1", "KC5.1", "KC6.1.1"],
-        tool_inventory=[
-            ToolInventoryEntry(name="tool1", description="A tool"),
-        ],
-    )
 
 
 def make_cs(
