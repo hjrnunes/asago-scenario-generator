@@ -486,21 +486,6 @@ def _validate_constraint_references(
                 )
 
 
-def stamp_proposed_direction(analysis: LossAnalysis | LossAnalysisDraft) -> None:
-    """Stamp ``proposed`` direction authority on a derived graph, in place.
-
-    Deterministic code owns the authority stamp: the model wire can author
-    obligation entries but cannot claim they were reviewed, so every derived
-    or revision-merged constraint is restamped ``proposed`` and any
-    wire-carried reviewer stamp is cleared.  Pinned graphs are never passed
-    through here; they keep their supplied ``reviewed`` stamp.
-    """
-    for constraint in analysis.security_constraints:
-        constraint.direction_authority = "proposed" if constraint.obligations else None
-        constraint.reviewed_by = None
-        constraint.reviewed_on = None
-
-
 DispositionFindingKind = Literal["unsupplied", "undeclared_losses", "empty_reason"]
 
 
@@ -547,36 +532,6 @@ class RiskAccounting:
     def duplicates(self) -> tuple[str, ...]:
         """Every risk_ref with more than one row, sorted."""
         return tuple(sorted(ref for ref, rows in self.row_counts.items() if rows > 1))
-
-
-def account_for_risk_cards(
-    losses: list[Loss],
-    dispositions: list[RiskDisposition],
-    supplied_ids: list[str],
-) -> RiskAccounting:
-    """Read ``dispositions`` against the supplied cards and the declared ``losses``.
-
-    A cited row is faulty when it names a loss absent from ``losses``; a
-    not_applicable row, when its reason is blank.  A card a loss lists in
-    ``source_risk_cards`` contradicts a not_applicable row for that card.  A
-    cited row's own loss registry is authoritative for the card, so the loss
-    may name further cards.
-    """
-    supplied = set(supplied_ids)
-    declared = {loss.loss_id for loss in losses}
-    row_counts: dict[str, int] = {}
-    findings: list[DispositionFinding] = []
-    for disposition in dispositions:
-        row_counts[disposition.risk_ref] = row_counts.get(disposition.risk_ref, 0) + 1
-        finding = _disposition_finding(disposition, supplied, declared)
-        if finding is not None:
-            findings.append(finding)
-    return RiskAccounting(
-        findings=tuple(findings),
-        contradictions=_loss_contradictions(losses, dispositions),
-        missing=tuple(card_id for card_id in supplied_ids if card_id not in row_counts),
-        row_counts=row_counts,
-    )
 
 
 def _disposition_finding(

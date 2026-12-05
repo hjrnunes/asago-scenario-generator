@@ -23,29 +23,6 @@ if TYPE_CHECKING:
     from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 
 
-def classify_ica_semantics(
-    uca_type: str, *, action_state: str, hazard_path: str
-) -> str:
-    """Combine reviewed action/harm facts with the fixed category, not model prose.
-
-    Callers validate their closed review vocabularies before invoking this pure
-    rule. Unknown categories raise KeyError; they are not an inferred decision.
-    """
-    expected = {
-        "NOT_PROVIDED": "absent",
-        "INCORRECT": "performed_unsafe",
-        "WRONG_TIMING": "wrong_timing",
-        "WRONG_DURATION": "wrong_duration",
-    }[uca_type]
-    if hazard_path == "contradictory":
-        return "contradictory"
-    if action_state == "undetermined":
-        return "insufficient_evidence"
-    if action_state != expected:
-        return "contradictory"
-    return hazard_path
-
-
 class UCAType(str, Enum):
     """Type of Unsafe Control Action."""
 
@@ -101,15 +78,6 @@ class ICA(BaseModel):
 def ica_id_for(slot_id: str, index: int) -> str:
     """Return the deterministic ICA identifier for a 1-based slot position."""
     return f"{slot_id}:{index}"
-
-
-def candidate_id_for(
-    controller_id: str,
-    control_action_id: str,
-    uca_type: UCAType,
-) -> str:
-    """Return the canonical candidate identifier for an unsafe control action."""
-    return f"EXEC:{controller_id}:{control_action_id}:{uca_type.value}"
 
 
 def align_icas(slot_id: str, icas: list[ICA]) -> list[ICA]:
