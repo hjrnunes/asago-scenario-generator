@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from asago_contracts_core.contract import DATA_DIR
+
 from asago_contracts_core import (
     HANDOFF_SCHEMA_VERSION,
     OTHER_VERSION_VIOLATIONS,
@@ -26,7 +28,7 @@ from asago_contracts_core import (
     validate_handoff,
 )
 
-CONTRACT_DIR = Path(__file__).resolve().parent / "data" / "scenario-handoff"
+CONTRACT_DIR = DATA_DIR / "scenario-handoff"
 KIT_DIR = CONTRACT_DIR / HANDOFF_SCHEMA_VERSION / "cases"
 
 

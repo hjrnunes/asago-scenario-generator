@@ -14,5 +14,4 @@ of the code or the contract data.
 
 The package needs the standard library, `jsonschema` and
 `asago-contracts-core` only. The schema and ownership rules live in the core
-package; the producer's `scripts/sync_handoff_package_data.py --check` copies
-them from `data/contracts/scenario-handoff/` and fails when the copies differ.
+package, in one copy.

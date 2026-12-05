@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+from asago_contracts_core.contract import DATA_DIR
+
 from asago_contracts_core import (
     ConformanceCase,
     ConformanceResult,
@@ -20,7 +22,7 @@ from asago_contracts_core import (
     run_conformance,
 )
 
-CONTRACT_DIR = Path(__file__).resolve().parent / "data" / "scenario-handoff"
+CONTRACT_DIR = DATA_DIR / "scenario-handoff"
 VERSION = "scenario-handoff-v1"
 VERSION_DIR = CONTRACT_DIR / VERSION
 KIT_DIR = VERSION_DIR / "cases"

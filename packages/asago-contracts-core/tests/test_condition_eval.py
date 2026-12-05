@@ -21,8 +21,9 @@ from asago_contracts_core import (
 )
 
 VECTORS = (
-    Path(__file__).resolve().parent
+    Path(__file__).resolve().parents[3]
     / "data"
+    / "contracts"
     / "tool-call-condition"
     / "tool-call-condition-v1"
     / "vectors"

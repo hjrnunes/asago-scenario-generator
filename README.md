@@ -225,15 +225,14 @@ text. Pipeline output and harness state are ignored.
 
 ### Contract copies
 
-`data/contracts/` is the only maintained source of each contract. These tests fail
-when a copy differs from it, and CI runs them with the rest of `tests/`:
+Each contract has one maintained copy. The scenario-handoff contract lives in
+`asago-contracts-core`'s package data; `data/contracts/scenario-handoff` is a
+symlink to it, so the paths other repositories pin keep resolving. The other
+contracts live in `data/contracts/`. These tests run with the rest of `tests/`:
 
-- `tests/test_contracts_core_data.py` checks the scenario-handoff copies in
-  `asago-contracts-core` (its package data and its test data) with
-  `scripts/sync_handoff_package_data.py --check`.
 - `tests/test_built_wheels.py` builds every wheel, installs them into a fresh
   environment and reads each contract from a directory outside the checkout. It
-  compares what the wheels carry with `data/contracts` and names each missing file.
+  compares what the wheels carry with the maintained copies and names each missing file.
 - `tests/test_consumer_independence.py` fails when a requirement, the lock or an
   import names a consumer package.
 

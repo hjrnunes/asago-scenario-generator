@@ -46,7 +46,10 @@ from asago_scenario_generator.stpa.scenario_prod.tool_call_binding import (
     bind_tool_call_condition,
 )
 
-ROOT = Path(__file__).resolve().parents[1] / "data/contracts/scenario-handoff"
+ROOT = (
+    Path(__file__).resolve().parents[1]
+    / "packages/asago-contracts-core/src/asago_contracts_core/data/scenario-handoff"
+)
 CONTRACT_NAME = "scenario-handoff"
 KIT_NAME = HANDOFF_SCHEMA_VERSION
 CASES_NAME = "cases"

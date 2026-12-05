@@ -36,7 +36,7 @@ from asago_contracts_core.contract import DATA_DIR
 
 CONTRACT = "scenario-handoff"
 VERSION = "scenario-handoff-v1"
-_CONTRACT_DIR = Path(__file__).resolve().parent / "data" / CONTRACT
+_CONTRACT_DIR = DATA_DIR / CONTRACT
 _VERSION_DIR = _CONTRACT_DIR / VERSION
 
 

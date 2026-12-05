@@ -132,11 +132,10 @@ whole `scenario-handoff/` contract directory (the `scenario-handoff-v1/` version
 directory with `spec.json`, `schema.json`, `cases/` and `README.md`, plus
 `ownership-rules.json` and `CONTRACT.lock`) and `envelope-v1.schema.json`, for
 the code to read. `installed_specs()` loads the specs from that root.
-`tests/data/` carries the same contract tree and the tool-call-condition
-vectors the tests run against, so the package tests pass after extraction. The
-producer's `scripts/sync_handoff_package_data.py` copies both trees from
-`data/contracts/`, removes the files the authority no longer holds, and the
-producer's `tests/test_contracts_core_data.py` fails when the copies differ.
+This is the only copy of the contract: the tests read it from here, and the
+producer's `data/contracts/scenario-handoff` is a symlink to it. The
+tool-call-condition vectors the evaluator tests run against stay in the
+producer's `data/contracts/tool-call-condition`.
 
 ## Test and build alone
 

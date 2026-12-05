@@ -1,9 +1,8 @@
 """The handoff contract documents the shared rules read.
 
-The producer owns ``data/contracts/scenario-handoff/``. This package carries the
-whole contract directory, and the envelope schema, so a reader needs no
-checkout. ``scripts/sync_handoff_package_data.py`` copies them and a producer
-test fails when the copies differ.
+This package holds the only copy of the scenario-handoff contract directory and
+the envelope schema, so a reader needs no checkout. The producer's
+``data/contracts/scenario-handoff`` is a symlink to it.
 
 ``installed_specs`` reads the specs the package installs and ``read_handoff``
 reads one handoff through them; ``load_contract`` pairs the published version's
