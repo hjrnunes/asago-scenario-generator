@@ -264,47 +264,6 @@ RULES: list[Rule] = [
         forbidden=(SCENARIO_PROD, f"{STPA}.report"),
     ),
     Rule(
-        "validation-helper-imports-no-model",
-        f"{MODELS}._validation",
-        "_validation is the lowest shared helper and may be imported by any model",
-        forbidden=(MODELS,),
-    ),
-    Rule(
-        "enriched-threat-set-is-pure-data",
-        f"{MODELS}.enriched_threat_set",
-        "a pure data model with no stpa model imports",
-        forbidden=(MODELS,),
-    ),
-    Rule(
-        "loss-analysis-model-below-higher-models",
-        f"{MODELS}.loss_analysis",
-        "loss analysis precedes every later boundary model",
-        forbidden=tuple(
-            f"{MODELS}.{name}"
-            for name in (
-                "control_structure",
-                "ica_enumeration",
-                "enriched_threat_set",
-                "scenario_spec",
-                "scenario_envelope",
-            )
-        ),
-    ),
-    Rule(
-        "control-structure-model-below-higher-models",
-        f"{MODELS}.control_structure",
-        "the control structure precedes ICA enumeration and later models",
-        forbidden=tuple(
-            f"{MODELS}.{name}"
-            for name in (
-                "ica_enumeration",
-                "enriched_threat_set",
-                "scenario_spec",
-                "scenario_envelope",
-            )
-        ),
-    ),
-    Rule(
         "analysis-intake-below-delivery",
         f"{PACKAGE}.analysis_intake",
         "intake adapts a stpa-analysis document; the driver, CLI and report "
@@ -357,7 +316,6 @@ def test_module_follows_import_rule(rule: Rule) -> None:
 # Lower number = lower level. A module may import modules on its own layer or
 # below. Add a row here when you add a module.
 STPA_MODEL_LAYERS: dict[str, int] = {
-    "_validation": 0,
     "semantic_conditions": 0,
     # The attack shape is a pure pydantic leaf; ScenarioSpec carries it.
     "attack_shape": 0,
@@ -367,10 +325,6 @@ STPA_MODEL_LAYERS: dict[str, int] = {
     # Closed control-structure vocabularies are a pydantic leaf.
     "control_vocabulary": 0,
     "causal_factor": 1,
-    "loss_analysis": 1,
-    "control_structure": 1,
-    "enriched_threat_set": 1,
-    "ica_enumeration": 2,
     "scenario_context": 2,
     "scenario_spec": 3,
     "run_identity": 0,
