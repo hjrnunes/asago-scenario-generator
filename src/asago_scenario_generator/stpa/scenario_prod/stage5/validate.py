@@ -1196,7 +1196,7 @@ def _validate_normal_adversary_response(
 ) -> None:
     """Normal-path adversary checks without stimulus/delivery semantics.
 
-    ``third_party_via_content`` still requires the typed capability-profile
+    ``third_party_via_content`` still requires the typed content-surface
     content-surface facts, and a gain never restates a governing constraint;
     no delivery claim exists to check.
     """
@@ -1212,7 +1212,7 @@ def _validate_normal_adversary_response(
         if content_surface is None or not content_surface.has_content_surface:
             raise ValidationIssueError(
                 IssueCode.no_content_surface,
-                "the capability profile records no retrieval or tool-content "
+                "the analysis records no retrieval or tool-content "
                 "surface a third party could reach",
             )
     if adversary.kind is AdversaryKind.none:

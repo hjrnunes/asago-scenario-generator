@@ -109,9 +109,6 @@ you sync it without a consumer checkout.
 uv sync --locked --all-extras
 ```
 
-`--all-extras` installs the `target-discovery` extra, which `asago-orch doctor`
-and target-discovery work need. A plain `uv sync --locked` prunes the extra.
-
 The installed command is `asago-scenario-generator` and the Python package is
 `asago_scenario_generator`.
 

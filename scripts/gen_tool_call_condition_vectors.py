@@ -39,7 +39,7 @@ from typing import Any
 CHECKOUT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CHECKOUT / "packages/asago-handoff/src"))
 
-from asago_handoff.condition_eval import (  # noqa: E402
+from asago_contracts_core.condition_eval import (  # noqa: E402
     evaluate_condition,
     validate_condition,
 )

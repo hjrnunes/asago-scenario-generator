@@ -42,9 +42,7 @@ from asago_scenario_generator.stpa.tool_call_condition import (
     ToolCallCondition,
     ToolCallConditionStatus,
 )
-from asago_scenario_generator.stpa.tool_call_condition_eval import (
-    evaluate_condition,
-)
+from asago_contracts_core.condition_eval import evaluate_condition
 from tests.helpers.sp3_run import _make_ets, _setup_mock_client
 from tests.helpers.stpa_builders import make_cs, make_loss_analysis
 

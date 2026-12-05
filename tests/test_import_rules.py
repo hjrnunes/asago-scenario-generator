@@ -379,8 +379,6 @@ STPA_MODEL_LAYERS: dict[str, int] = {
 }
 
 SCENARIO_PROD_LAYERS: dict[str, int] = {
-    # Pure string helpers over a published handoff; nothing imports it.
-    "feature_companion": 0,
     "target_observations": 0,
     # Discriminating-condition resolution depends only on models and the
     # target-observation snapshot; its state index depends only on models.

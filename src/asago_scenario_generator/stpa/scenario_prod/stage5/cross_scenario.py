@@ -78,7 +78,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
 
-from asago_handoff import DETECTED, INCONCLUSIVE, evaluate_condition
+from asago_contracts_core import DETECTED, INCONCLUSIVE, evaluate_condition
 
 from asago_scenario_generator.stpa.models.control_structure import (
     ControlStructure,

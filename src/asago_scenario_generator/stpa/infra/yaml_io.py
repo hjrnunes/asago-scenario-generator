@@ -50,7 +50,7 @@ def yaml_text(
         post_process: Optional callable that receives the dumped dict
             and returns a (possibly modified) dict before YAML
             serialization.  Used by callers to inject companion display
-            fields (e.g. ``kc_subcodes_display`` on CapabilityProfile).
+            fields.
     """
     data = model.model_dump(mode="json", exclude_none=exclude_none, by_alias=by_alias)
     if post_process is not None:

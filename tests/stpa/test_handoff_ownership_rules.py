@@ -18,9 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from asago_scenario_generator.stpa.scenario_prod.feature_companion import (
-    feature_matches,
-)
+from asago_contracts_core import feature_violations
 from asago_scenario_generator.stpa.scenario_prod.handoff import (
     _FORBIDDEN_KEYS,
     _FORBIDDEN_VALUE_PATTERNS,
@@ -45,6 +43,11 @@ RULE_NAMES = frozenset(
         "feature-companion",
     }
 )
+
+
+def feature_matches(gherkin, text):
+    """Whether a feature file holds the handoff's Gherkin block."""
+    return not feature_violations(gherkin.model_dump(mode="json"), text)
 
 
 def _rules() -> dict:

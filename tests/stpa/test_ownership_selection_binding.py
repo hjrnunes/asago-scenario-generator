@@ -44,9 +44,7 @@ from asago_scenario_generator.stpa.scenario_prod.target_observations import (
 from asago_scenario_generator.stpa.scenario_prod.tool_call_binding import (
     bind_tool_call_condition,
 )
-from asago_scenario_generator.stpa.tool_call_condition_eval import (
-    evaluate_condition,
-)
+from asago_contracts_core.condition_eval import evaluate_condition
 from asago_scenario_generator.stpa.scenario_prod.stage5.generate import (
     generate_bdi_for_context,
 )
