@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import ControlStructure
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
+)
 from asago_scenario_generator.stpa.models.scenario_context import (
     ScenarioGenerationContext,
 )
@@ -18,8 +20,8 @@ from asago_scenario_generator.stpa.scenario_prod.stage5.defender import (
 
 def stage5_assembly(
     context: ScenarioGenerationContext,
-    threat: StructuralThreat,
-    control_structure: ControlStructure,
+    threat: CandidateInput,
+    control_structure: ControlView,
 ) -> ScenarioAssembly:
     """Return the authority a context built from ``threat`` assembles against.
 

@@ -16,29 +16,27 @@ from asago_scenario_generator.stpa.models.scenario_spec import (
     ScenarioSpec,
     ThreatSource,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
-    ControlStructure,
+    ControlView,
     ElementRef,
     FeedbackChannel,
+    Hazard,
+    Loss,
+    LossProvenance,
+    LossView,
     ProcessModelPart,
     Responsibility,
+    SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.models.ica_enumeration import ICA, ICASlot
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
-    SecurityConstraint,
-)
 
 
-def make_minimal_loss_analysis() -> LossAnalysis:
-    """Build a minimal valid LossAnalysis with one loss, hazard, and constraint."""
-    return LossAnalysis(
+def make_minimal_loss_analysis() -> LossView:
+    """Build a minimal valid LossView with one loss, hazard, and constraint."""
+    return LossView(
         risk_card_losses=[],
         use_case_losses=[
             Loss(
@@ -58,9 +56,9 @@ def make_minimal_loss_analysis() -> LossAnalysis:
     )
 
 
-def make_minimal_control_structure() -> ControlStructure:
-    """Build a minimal valid ControlStructure with one responsibility."""
-    return ControlStructure(
+def make_minimal_control_structure() -> ControlView:
+    """Build a minimal valid ControlView with one responsibility."""
+    return ControlView(
         responsibilities=[
             Responsibility(
                 resp_id="RESP-1",

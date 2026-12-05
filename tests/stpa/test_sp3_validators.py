@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    EnrichedThreatSet,
-    StructuralThreat,
-)
+from asago_scenario_generator.analysis_intake.run_input import CandidateInput
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
@@ -92,8 +89,8 @@ def _make_threat(
     ica_id: str = "RESP-1:CA-1-1:NOT_PROVIDED:1",
     related_hazards: list[str] | None = None,
     related_constraints: list[str] | None = None,
-) -> StructuralThreat:
-    return StructuralThreat(
+) -> CandidateInput:
+    return CandidateInput(
         ica_slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
         provenance="structural",
         ica_id=ica_id,
@@ -106,8 +103,8 @@ def _make_threat(
 
 
 def _make_enriched_threat_set(
-    threats: list[StructuralThreat] | None = None,
-) -> EnrichedThreatSet:
+    threats: list[CandidateInput] | None = None,
+) -> tuple[CandidateInput, ...]:
     return threat_set_of(threats or [_make_threat()])
 
 

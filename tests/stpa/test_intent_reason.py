@@ -416,7 +416,7 @@ def _routed_run(tmp_path: Path, plans: tuple[CandidateFamilyPlan, ...]):
     client = _setup_mock_client(len(plans))
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=len(plans)),
+        candidates=_make_ets(num_threats=len(plans)),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -559,7 +559,7 @@ def test_a_circuit_break_keeps_each_routed_candidates_disposition(
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=len(plans)),
+        candidates=_make_ets(num_threats=len(plans)),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,

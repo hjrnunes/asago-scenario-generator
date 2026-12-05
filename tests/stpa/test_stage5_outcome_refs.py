@@ -3,23 +3,21 @@
 from __future__ import annotations
 
 from asago_scenario_generator.stpa.models.causal_factor import CausalFactorKind
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
+    ControlView,
     ControlledProcess,
-    ControlStructure,
     ElementRef,
-    ProcessModelPart,
-    Responsibility,
-)
-from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
-from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,
-    LossAnalysis,
     LossProvenance,
+    LossView,
+    ProcessModelPart,
+    Responsibility,
     SecurityConstraint,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.scenario_prod.context import (
     build_scenario_generation_context,
 )
@@ -30,8 +28,8 @@ from tests.helpers.stage5_assembly import stage5_assembly
 from tests.helpers.stage5_compile import compile_draft, draft_payload, factor, handle_of
 
 
-def _control_structure() -> ControlStructure:
-    return ControlStructure(
+def _control_structure() -> ControlView:
+    return ControlView(
         responsibilities=[
             Responsibility(
                 resp_id="RESP-1",
@@ -54,8 +52,8 @@ def _control_structure() -> ControlStructure:
     )
 
 
-def _threat() -> StructuralThreat:
-    return StructuralThreat(
+def _threat() -> CandidateInput:
+    return CandidateInput(
         ica_slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
         provenance="structural",
         ica_id="RESP-1:CA-1-1:NOT_PROVIDED:1",
@@ -67,8 +65,8 @@ def _threat() -> StructuralThreat:
     )
 
 
-def _loss_analysis() -> LossAnalysis:
-    return LossAnalysis(
+def _loss_analysis() -> LossView:
+    return LossView(
         risk_card_losses=[],
         use_case_losses=[
             Loss(

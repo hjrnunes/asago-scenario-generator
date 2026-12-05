@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     CausalFactorKind,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
+    ControlledProcess,
+    ElementRef,
+)
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import (
     AttackerBDI,
@@ -16,11 +23,6 @@ from asago_scenario_generator.stpa.models.scenario_spec import (
     DefenderIntention,
     ScenarioSpec,
     ThreatSource,
-)
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
-    ControlledProcess,
-    ElementRef,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.scenario_prod.context import (
@@ -36,30 +38,20 @@ from asago_scenario_generator.stpa.models.semantic_conditions import (
 )
 
 
-def _control_structure() -> ControlStructure:
+def _control_structure() -> ControlView:
     base = make_minimal_control_structure()
-    action = (
-        base.responsibilities[0]
-        .control_actions[0]
-        .model_copy(
-            update={
-                "target": ElementRef(
-                    type=ReferenceType.controlled_process,
-                    id="CP-1",
-                )
-            }
-        )
+    action = replace(
+        base.responsibilities[0].control_actions[0],
+        target=ElementRef(
+            type=ReferenceType.controlled_process,
+            id="CP-1",
+        ),
     )
-    responsibility = base.responsibilities[0].model_copy(
-        update={"control_actions": [action]}
-    )
-    return base.model_copy(
-        update={
-            "responsibilities": [responsibility],
-            "controlled_processes": [
-                ControlledProcess(cp_id="CP-1", description="Process")
-            ],
-        }
+    responsibility = replace(base.responsibilities[0], control_actions=[action])
+    return replace(
+        base,
+        responsibilities=[responsibility],
+        controlled_processes=[ControlledProcess(cp_id="CP-1", description="Process")],
     )
 
 
@@ -70,7 +62,7 @@ def _spec(
 ) -> ScenarioSpec:
     control_structure = _control_structure()
     slot = f"RESP-1:CA-1-1:{ica_type.value}"
-    threat = StructuralThreat(
+    threat = CandidateInput(
         ica_slot_id=slot,
         provenance="structural",
         ica_id=f"{slot}:1",

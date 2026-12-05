@@ -9,10 +9,10 @@ from __future__ import annotations
 
 
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
-from asago_scenario_generator.stpa.models.loss_analysis import (
+from asago_scenario_generator.analysis_intake.run_input import (
     Hazard,
     Loss,
-    LossAnalysis,
+    LossView,
     LossProvenance,
     SecurityConstraint,
 )
@@ -74,7 +74,7 @@ def _make_scenario_spec(
 def _make_loss_analysis(
     loss_ids: list[str] | None = None,
     hazard_ids: list[str] | None = None,
-) -> LossAnalysis:
+) -> LossView:
     loss_ids = loss_ids or ["L-1", "L-2"]
     hazard_ids = hazard_ids or ["H-1", "H-2"]
     risk_card_losses = [
@@ -94,7 +94,7 @@ def _make_loss_analysis(
         )
         for hid in hazard_ids
     ]
-    return LossAnalysis(
+    return LossView(
         risk_card_losses=risk_card_losses,
         use_case_losses=[],
         hazards=hazards,

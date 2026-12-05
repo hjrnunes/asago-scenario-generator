@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+from dataclasses import replace
+
+from asago_scenario_generator.analysis_intake.run_input import ControlView
 from asago_scenario_generator.stpa.models.control_vocabulary import (
     FeedbackUpdateAuthority,
 )
@@ -28,26 +30,25 @@ FEEDBACK_HANDLE = "cause_3"
 
 
 def with_feedback_authority(
-    structure: ControlStructure,
+    structure: ControlView,
     authority: FeedbackUpdateAuthority = AUTHORITY,
-) -> ControlStructure:
+) -> ControlView:
     """``structure`` with ``authority`` on every channel of its first owner."""
     owner = structure.responsibilities[0]
     channels = [
-        channel.model_copy(update={"authority_for_update": authority})
+        replace(channel, authority_for_update=authority)
         for channel in owner.feedback_channels
     ]
-    return structure.model_copy(
-        update={
-            "responsibilities": [
-                owner.model_copy(update={"feedback_channels": channels}),
-                *structure.responsibilities[1:],
-            ]
-        }
+    return replace(
+        structure,
+        responsibilities=[
+            replace(owner, feedback_channels=channels),
+            *structure.responsibilities[1:],
+        ],
     )
 
 
-def authority_structure() -> ControlStructure:
+def authority_structure() -> ControlView:
     """The standard Stage 5 structure with an assessed FB-1-1."""
     return with_feedback_authority(_wrong_timing_structure())
 

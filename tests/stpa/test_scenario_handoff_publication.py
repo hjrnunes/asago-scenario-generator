@@ -364,7 +364,7 @@ def test_scenario_without_a_preparable_projection_is_still_published(
     bundle_run = tmp_path / "bundle"
     run_sp3(
         llm_client=_client([_adversarial_payload()]),
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=bundle_run,
@@ -455,7 +455,7 @@ def test_run_manifest_records_artifact_digests_and_no_mode_field(
     """The unified run manifest carries digests and no algorithm selector."""
     _publish([_normal_semantics_payload()], tmp_path)
     manifest = yaml.safe_load((tmp_path / "run-manifest.yaml").read_text())
-    for digest_key in ("enriched_threat_set", "control_structure", "loss_analysis"):
+    for digest_key in ("candidates", "control_structure", "loss_analysis"):
         assert manifest["input_hashes"][digest_key]
     assert set(manifest["stage_summary"]["stage_2"]) == set()
 

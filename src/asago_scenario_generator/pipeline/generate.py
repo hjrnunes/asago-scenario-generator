@@ -151,12 +151,12 @@ def _content_surface(adapted: Adapted) -> ContentSurfaceFacts:
 
 def _contexts(adapted: Adapted) -> dict[str, Any]:
     contexts = {}
-    for number, threat in enumerate(adapted.threat_set.structural_threats, start=1):
+    for number, threat in enumerate(adapted.run_input.candidates, start=1):
         binding = adapted.bindings[threat.ica_id or ""]
         contexts[threat.ica_id] = build_scenario_generation_context(
             threat,
-            adapted.control_structure,
-            adapted.loss_analysis,
+            adapted.run_input.control,
+            adapted.run_input.losses,
             scenario_id=f"SCN-{number:03d}",
             attack_channel=_attack_channel(binding),
         )
@@ -228,9 +228,9 @@ def run_generation(
 
         result = run_sp3(
             llm_client=client,
-            enriched_threat_set=adapted.threat_set,
-            control_structure=adapted.control_structure,
-            loss_analysis=adapted.loss_analysis,
+            candidates=adapted.run_input.candidates,
+            control_structure=adapted.run_input.control,
+            loss_analysis=adapted.run_input.losses,
             run_dir=output_dir,
             max_workers=inputs.max_workers,
             scenario_contexts=contexts,

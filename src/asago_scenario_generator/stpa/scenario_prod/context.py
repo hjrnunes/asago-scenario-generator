@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
     CoordinationLink,
+    LossView,
     coordination_process_model_owner,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import (
@@ -16,9 +18,7 @@ from asago_scenario_generator.stpa.models.control_vocabulary import (
 from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
-from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,
     DescribedElement,
@@ -73,9 +73,9 @@ def execution_implementation_kind(
 
 
 def build_scenario_generation_context(
-    threat: StructuralThreat,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    threat: CandidateInput,
+    control_structure: ControlView,
+    loss_analysis: LossView,
     *,
     scenario_id: str,
     attack_channel: AttackChannelFact | None = None,
@@ -119,7 +119,7 @@ def build_scenario_generation_context(
     return ScenarioGenerationContext.create(**context_values)
 
 
-def _parse_selected_slot(threat: StructuralThreat) -> tuple[str, str, UCAType]:
+def _parse_selected_slot(threat: CandidateInput) -> tuple[str, str, UCAType]:
     parts = threat.ica_slot_id.split(":")
     if len(parts) not in {3, 4} or any(not part for part in parts):
         raise ValueError(f"Invalid ICA slot ID format: {threat.ica_slot_id}")
@@ -131,7 +131,7 @@ def _parse_selected_slot(threat: StructuralThreat) -> tuple[str, str, UCAType]:
 
 
 def _build_control_path(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     controller_id: str,
     action_id: str,
 ) -> ScenarioControlPath:
@@ -188,7 +188,7 @@ def _build_control_path(
 
 
 def _coordination_control_path(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     link_id: str,
     mechanism_id: str,
 ) -> ScenarioControlPath:
@@ -329,7 +329,7 @@ def _describe_control_action(
 
 
 def _described_controlled_processes(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     responsibilities,
 ) -> tuple[DescribedElement, ...]:
     """Collect exact endpoint controlled-process targets without guessing one."""
@@ -351,7 +351,7 @@ def _described_controlled_processes(
     )
 
 
-def _responsibility(control_structure: ControlStructure, controller_id: str):
+def _responsibility(control_structure: ControlView, controller_id: str):
     matches = [
         item
         for item in control_structure.responsibilities
@@ -375,7 +375,7 @@ def _control_action(responsibility, action_id: str):
     return matches[0]
 
 
-def _controlled_process(control_structure: ControlStructure, target):
+def _controlled_process(control_structure: ControlView, target):
     if target is None or target.type.value != "controlled_process":
         raise ValueError(
             "selected control action has no exact controlled-process target"
@@ -390,7 +390,7 @@ def _controlled_process(control_structure: ControlStructure, target):
     return matches[0]
 
 
-def _controlled_process_or_none(control_structure: ControlStructure, target):
+def _controlled_process_or_none(control_structure: ControlView, target):
     """Resolve a process target while preserving responsibility targets."""
     if target is not None and target.type.value == "responsibility":
         return None
@@ -476,7 +476,7 @@ def _selected_constraints(threat, loss_analysis, hazards):
 
 def _source_pins(threat, control_path, hazards, losses, constraints, capabilities):
     records = (
-        ("structural_threat", threat.model_dump(mode="json")),
+        ("structural_threat", threat.as_json()),
         ("control_path", control_path.model_dump(mode="json")),
         (
             "loss_relationships",

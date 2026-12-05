@@ -23,7 +23,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     ProcessModelVariable,
     is_belief_flaw,
 )
-from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+from asago_scenario_generator.analysis_intake.run_input import ControlView
 from asago_scenario_generator.stpa.models.scenario_context import (
     ScenarioGenerationContext,
 )
@@ -85,7 +85,7 @@ class FlawedBeliefFrame:
 def build_flawed_belief_frame(
     choices: Sequence[_CausalSourceChoice],
     context: ScenarioGenerationContext,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
 ) -> FlawedBeliefFrame:
     """Number the path's variables, fix the variable of PM and FB sources, and
     mark the sources that state no belief."""

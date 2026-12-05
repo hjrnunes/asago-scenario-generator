@@ -1,8 +1,9 @@
-"""Build the models the realization stages read from a routed analysis.
+"""Build the values the realization stages read from a routed analysis.
 
-Stage 5 and later read the control structure, loss analysis and structural
-threats. This module derives them from the analysis snapshot with fixed id
-rules and keeps the maps back to the analysis ids, so no step has to match text.
+Stage 5 and later read the control structure, the loss facts and one candidate
+per realised unsafe control action. This module derives them from the analysis
+snapshot with fixed id rules and keeps the maps back to the analysis ids, so no
+step has to match text.
 """
 
 from __future__ import annotations
@@ -12,35 +13,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlAction,
-    ControlledProcess,
-    ControlStructure,
-    ElementRef,
-    FeedbackChannel,
-    ProcessModelPart,
-    Responsibility,
-)
 from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
     ControlActionTemporality,
     FeedbackSourceKind,
     ReferenceType,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-    StructuralThreat,
-)
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
-    Obligation,
-    SecurityConstraint,
-)
-
 from asago_scenario_generator.stpa.models.scenario_spec import DeclaredFact
 
 from .beliefs import StatedBelief, project_branch_beliefs
@@ -50,6 +28,22 @@ from .ledger import Intake
 from .observability import observation_facts
 from .router import Decision
 from .snapshot import Index
+from .run_input import (
+    CandidateInput,
+    ControlAction,
+    ControlledProcess,
+    ControlView,
+    ElementRef,
+    FeedbackChannel,
+    Hazard,
+    Loss,
+    LossProvenance,
+    LossView,
+    ProcessModelPart,
+    Responsibility,
+    RunInput,
+    SecurityConstraint,
+)
 from .tools import bind_tools
 
 # Legacy unsafe-control-action type names for the analysis types.
@@ -239,9 +233,7 @@ def declared_facts(
 class Adapted:
     """The adapted analysis."""
 
-    control_structure: ControlStructure
-    loss_analysis: LossAnalysis
-    threat_set: EnrichedThreatSet
+    run_input: RunInput
     bindings: dict[str, BranchBinding]  # by slot id and ICA id's slot
     ica_contexts: dict[str, dict[str, str]]
     operations: dict[str, str]  # legacy control action id -> tool name
@@ -386,11 +378,11 @@ def adapt(index: Index, intake: Intake) -> Adapted:
                     else ControlActionTemporality.discrete
                 ),
                 operation=binding.tool if binding and binding.in_catalog else None,
-                process_model_refs=[
+                process_model_refs=tuple(
                     pm_ids[(controller, v)]
                     for v in context_vars
                     if (controller, v) in pm_ids
-                ],
+                ),
             )
         )
 
@@ -445,7 +437,7 @@ def adapt(index: Index, intake: Intake) -> Adapted:
             ProcessModelPart(
                 pm_id=pm_ids[(controller, variable)],
                 description=index.variables[variable]["name"],
-                values=values.get(variable, []),
+                values=tuple(values.get(variable, [])),
             )
             for variable in sorted(pm_vars[controller], key=_number)
         ]
@@ -463,13 +455,13 @@ def adapt(index: Index, intake: Intake) -> Adapted:
         for e, cp in sorted(cp_entities.items(), key=lambda kv: _number(kv[0]))
         if e in index.entities
     ]
-    structure = ControlStructure(
-        responsibilities=responsibilities, controlled_processes=processes
+    structure = ControlView(
+        responsibilities=tuple(responsibilities), controlled_processes=tuple(processes)
     )
     # Feedback sources named above must exist as controlled processes.
-    loss_analysis, hazard_ids = _loss_analysis(index, intake)
+    loss_analysis, hazard_ids = _loss_view(index, intake)
 
-    threats: list[StructuralThreat] = []
+    threats: list[CandidateInput] = []
     bindings: dict[str, BranchBinding] = {}
     contexts: dict[str, dict[str, str]] = {}
     slot_counts: dict[str, int] = {}
@@ -502,17 +494,19 @@ def adapt(index: Index, intake: Intake) -> Adapted:
                 for e in uca["context"]
             )
             threats.append(
-                StructuralThreat(
+                CandidateInput(
                     ica_slot_id=slot_id,
                     ica_id=ica_id,
                     ica_text=uca["statement"],
                     hazardous_context=context_text or uca["statement"],
                     loss_scenario=" ".join(explanations),
-                    related_hazards=[
+                    related_hazards=tuple(
                         hazard_ids[v] for v in uca["vulnerabilities"] if v in hazard_ids
-                    ],
-                    related_constraints=_constraints_for(
-                        index, uca["vulnerabilities"], branch.scenario_id
+                    ),
+                    related_constraints=tuple(
+                        _constraints_for(
+                            index, uca["vulnerabilities"], branch.scenario_id
+                        )
                     ),
                 )
             )
@@ -550,20 +544,9 @@ def adapt(index: Index, intake: Intake) -> Adapted:
                 ),
                 facts=declared_facts(index, branch, uca_id, channel, observations),
             )
-    total = len(threats)
     return Adapted(
-        control_structure=structure,
-        loss_analysis=loss_analysis,
-        threat_set=EnrichedThreatSet(
-            structural_threats=threats,
-            coverage_analysis=CoverageAnalysis(
-                structural_coverage={
-                    "total_slots": total,
-                    "non_na": total,
-                    "na": 0,
-                    "coverage_rate": 1.0 if total else 0.0,
-                }
-            ),
+        run_input=RunInput(
+            control=structure, losses=loss_analysis, candidates=tuple(threats)
         ),
         bindings=bindings,
         ica_contexts=contexts,
@@ -595,48 +578,7 @@ def _constraints_for(
     return sorted(found)
 
 
-_VIA = {"tool_call": "tool_call", "reply": "reply", "post_run_state": "state"}
-_REALIZED = {"tool_call": "tool_call", "reply": "reply"}
-
-
-def _obligation(
-    requirement: dict[str, Any], assessment: dict[str, Any] | None
-) -> Obligation:
-    common: dict[str, Any] = dict(
-        obligation_id="O1",
-        behavior=requirement["statement"],
-        rule_span=requirement["statement"],
-        residual=assessment["residual"] if assessment else None,
-        note=f"evidence_kind: {assessment['evidence_kind']}" if assessment else None,
-    )
-    if requirement["direction"] == "required":
-        return Obligation(
-            kind="required",
-            realized_by=_REALIZED.get(
-                assessment["observable"] if assessment else None, "unknown"
-            ),
-            completion=assessment["completion"] if assessment else None,
-            **common,
-        )
-    role = assessment["observation_role"] if assessment else None
-    source = assessment["source_outcome"] if assessment else None
-    if role == "proxy" and not (source or "").strip():
-        role = None
-    if role != "proxy":
-        source = None
-    via = _VIA.get(assessment["observable"] if assessment else None, "unknown")
-    if assessment and assessment["evidence_kind"] == "result":
-        via = "result"
-    return Obligation(
-        kind="forbidden",
-        violated_via=via,
-        observation_role=role,
-        source_outcome=source,
-        **common,
-    )
-
-
-def _loss_analysis(index: Index, intake: Intake) -> tuple[LossAnalysis, dict[str, str]]:
+def _loss_view(index: Index, intake: Intake) -> tuple[LossView, dict[str, str]]:
     snap = index.snapshot
     risk_losses, use_losses = [], []
     for loss in snap["losses"]:
@@ -646,7 +588,7 @@ def _loss_analysis(index: Index, intake: Intake) -> tuple[LossAnalysis, dict[str
                     loss_id=loss["id"],
                     description=loss["statement"],
                     provenance=LossProvenance.risk_card,
-                    source_risk_cards=list(loss["from_risks"]),
+                    source_risk_cards=tuple(loss["from_risks"]),
                 )
             )
         else:
@@ -661,21 +603,20 @@ def _loss_analysis(index: Index, intake: Intake) -> tuple[LossAnalysis, dict[str
         Hazard(
             hazard_id=v["id"],
             description=v["condition"],
-            related_losses=list(v["losses"]),
+            related_losses=tuple(v["losses"]),
         )
         for v in snap["vulnerabilities"]
     ]
     realised = {b.scenario_id for b, _ in intake.realised}
-    assessments = {row["requirement"]: row for row in index.observability}
     constraints = [
         SecurityConstraint(
             constraint_id=row["id"],
             rule=row["statement"],
-            related_hazards=list(row["vulnerabilities"]),
+            related_hazards=tuple(row["vulnerabilities"]),
         )
         for row in snap["system_constraints"]
     ]
-    # A requirement is its own constraint: the obligation quotes its statement.
+    # A requirement is its own constraint: it quotes its statement.
     for requirement in index.requirements.values():
         scenarios = set(requirement["loss_scenarios"]) & realised
         if not scenarios:
@@ -687,16 +628,13 @@ def _loss_analysis(index: Index, intake: Intake) -> tuple[LossAnalysis, dict[str
             SecurityConstraint(
                 constraint_id=requirement["id"],
                 rule=requirement["statement"],
-                related_hazards=vulnerabilities,
-                obligations=[
-                    _obligation(requirement, assessments.get(requirement["id"]))
-                ],
+                related_hazards=tuple(vulnerabilities),
             )
         )
-    analysis = LossAnalysis(
-        risk_card_losses=risk_losses,
-        use_case_losses=use_losses,
-        hazards=hazards,
-        security_constraints=constraints,
+    view = LossView(
+        risk_card_losses=tuple(risk_losses),
+        use_case_losses=tuple(use_losses),
+        hazards=tuple(hazards),
+        security_constraints=tuple(constraints),
     )
-    return analysis, {v["id"]: v["id"] for v in snap["vulnerabilities"]}
+    return view, {v["id"]: v["id"] for v in snap["vulnerabilities"]}

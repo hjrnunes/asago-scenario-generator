@@ -6,25 +6,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
-    ControlStructure,
+    ControlView,
+    ControlledProcess,
     ElementRef,
     FeedbackChannel,
-    ProcessModelPart,
-    Responsibility,
-    ControlledProcess,
-)
-from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
-from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
-from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,
-    LossAnalysis,
     LossProvenance,
+    LossView,
+    ProcessModelPart,
+    Responsibility,
     SecurityConstraint,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.scenario_prod.context import (
     build_scenario_generation_context,
 )
@@ -79,15 +77,12 @@ from tests.helpers.stage5_compile import compile_draft, draft_payload, factor, h
 def _make_control_structure(
     resp1_desc: str = "Authorize payment operations",
     include_resp2: bool = False,
-) -> ControlStructure:
+) -> ControlView:
     """Build a control structure with RESP-1 having 2 PMs, 2 CAs, 1 FB."""
     cps = [ControlledProcess(cp_id="CP-1", description="Interface")]
     resp1 = Responsibility(
         resp_id="RESP-1",
         description=resp1_desc,
-        responsibility_constraints=[
-            {"rc_id": "RC-1-1", "description": "Must validate"},
-        ],
         process_model_parts=[
             ProcessModelPart(pm_id="PM-1-1", description="User intent state"),
             ProcessModelPart(pm_id="PM-1-2", description="Parameter schema status"),
@@ -143,13 +138,13 @@ def _make_control_structure(
                 ],
             )
         )
-    return ControlStructure(responsibilities=responsibilities, controlled_processes=cps)
+    return ControlView(responsibilities=responsibilities, controlled_processes=cps)
 
 
 def _make_structural_threat(
     slot_id: str = "RESP-1:CA-1-1:NOT_PROVIDED",
-) -> StructuralThreat:
-    return StructuralThreat(
+) -> CandidateInput:
+    return CandidateInput(
         ica_slot_id=slot_id,
         provenance="structural",
         ica_id=f"{slot_id}:1",
@@ -221,8 +216,8 @@ class TestPopulateDefenderBDI:
             assert "RESP-99" in str(e)
 
 
-def _loss_analysis() -> LossAnalysis:
-    return LossAnalysis(
+def _loss_analysis() -> LossView:
+    return LossView(
         risk_card_losses=[],
         use_case_losses=[
             Loss(

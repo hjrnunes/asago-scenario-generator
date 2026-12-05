@@ -10,17 +10,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
+    LossView,
     Responsibility,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    EnrichedThreatSet,
-    StructuralThreat,
-)
-from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
     ScenarioEnvelope,
@@ -81,7 +79,7 @@ class TraceabilityError:
 
 def validate_bdi_grounding(
     scenario_spec: ScenarioSpec,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
 ) -> ValidationResult:
     """Validate that defender BDI references valid control structure IDs.
 
@@ -366,7 +364,7 @@ _HAZARD_ID_RE = re.compile(r"H-\d+")
 
 def validate_loss_hazard_id_references(
     gherkin: GherkinSpec | str,
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
 ) -> ValidationResult:
     """Check that all L-* and H-* references in Gherkin are valid.
 
@@ -417,7 +415,7 @@ def _find_hallucinated_ids(
     return errors
 
 
-def collect_valid_tree_ids(cs: ControlStructure) -> dict[str, set[str]]:
+def collect_valid_tree_ids(cs: ControlView) -> dict[str, set[str]]:
     """Collect all valid structural IDs from the control structure."""
     return {
         "PM": _flatten_nested_ids(cs.responsibilities, "process_model_parts", "pm_id"),
@@ -451,9 +449,9 @@ def _flatten_tree_to_text(attack_tree: dict) -> str:
 
 def validate_traceability(
     scenarios: list[ScenarioEnvelope],
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
 ) -> list[TraceabilityError]:
     """Validate end-to-end provenance chains for all scenarios.
 
@@ -462,16 +460,14 @@ def validate_traceability(
 
     Args:
         scenarios: List of scenario envelopes.
-        enriched_threat_set: The enriched threat set.
+        candidates: The realised candidates.
         control_structure: The control structure.
         loss_analysis: The loss analysis.
 
     Returns:
         A list of :class:`TraceabilityError` for broken links.
     """
-    lookups = _build_traceability_lookups(
-        enriched_threat_set, control_structure, loss_analysis
-    )
+    lookups = _build_traceability_lookups(candidates, control_structure, loss_analysis)
 
     errors: list[TraceabilityError] = []
     for scenario in scenarios:
@@ -490,13 +486,13 @@ class _TraceabilityLookups:
     coordination_link_ids: set[str]
     coordination_mechanism_ids: set[str]
     coordination_mechanism_by_link: dict[str, str]
-    threat_by_ica_id: dict[str, StructuralThreat]
+    threat_by_ica_id: dict[str, CandidateInput]
 
 
 def _build_traceability_lookups(
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
 ) -> _TraceabilityLookups:
     """Build lookup maps for traceability validation."""
     cs_ids = collect_valid_tree_ids(control_structure)
@@ -511,9 +507,7 @@ def _build_traceability_lookups(
             item.link_id: item.coordination_mechanism.cm_id
             for item in control_structure.coordination_links
         },
-        threat_by_ica_id={
-            t.ica_id: t for t in enriched_threat_set.structural_threats if t.ica_id
-        },
+        threat_by_ica_id={t.ica_id: t for t in candidates if t.ica_id},
     )
 
 
@@ -628,7 +622,7 @@ def _check_scenario_links(
 
 def _check_hazard_and_constraint_links(
     sid: str,
-    threat: StructuralThreat,
+    threat: CandidateInput,
     lookups: _TraceabilityLookups,
 ) -> list[TraceabilityError]:
     """Check hazard and constraint links for a scenario's threat."""

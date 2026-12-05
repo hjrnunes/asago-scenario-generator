@@ -101,7 +101,7 @@ def test_functional_test_candidate_is_persisted_for_the_owner(
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -132,7 +132,7 @@ def test_functional_test_accepts_empty_attacker_bdi_and_keeps_constraint_groundi
     client.set_response_queue([payload])
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -157,7 +157,7 @@ def test_mixed_run_publishes_both_candidates_with_distinct_status(
 
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=2),
+        candidates=_make_ets(num_threats=2),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,

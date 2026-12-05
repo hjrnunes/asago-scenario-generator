@@ -8,10 +8,6 @@ import pytest
 import yaml
 
 from asago_scenario_generator.stpa.infra.templates import TemplateLoader
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-)
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionSurface,
     TargetProfileOperation,
@@ -252,10 +248,7 @@ def test_run_sp3_saves_exact_target_observation_snapshot_once(tmp_path) -> None:
     snapshot = _snapshot(profile.semantic_digest)
     run_sp3(
         llm_client=MockLLMClient(),
-        enriched_threat_set=EnrichedThreatSet(
-            structural_threats=[],
-            coverage_analysis=CoverageAnalysis(structural_coverage={}),
-        ),
+        candidates=tuple([]),
         control_structure=_control_structure(),
         loss_analysis=_loss_analysis(),
         run_dir=tmp_path,

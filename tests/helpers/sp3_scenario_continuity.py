@@ -2,31 +2,31 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from dataclasses import replace
+
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
-    ControlStructure,
+    ControlView,
     ControlledProcess,
     ElementRef,
     FeedbackChannel,
+    Hazard,
+    Loss,
+    LossProvenance,
+    LossView,
     ProcessModelPart,
     Responsibility,
+    SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
     ReferenceType,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     CausalFactorKind,
-)
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
-    SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.scenario_context import ReachableCapability
 from asago_scenario_generator.stpa.models.scenario_spec import (
@@ -43,8 +43,8 @@ from asago_scenario_generator.stpa.scenario_prod.context import (
 )
 
 
-def _control_structure() -> ControlStructure:
-    return ControlStructure(
+def _control_structure() -> ControlView:
+    return ControlView(
         controlled_processes=[
             ControlledProcess(
                 cp_id="CP-1", description="Klarna payment orchestration service"
@@ -54,7 +54,6 @@ def _control_structure() -> ControlStructure:
             Responsibility(
                 resp_id="RESP-1",
                 description="Authorize bounded payment actions",
-                security_constraint_refs=["SC-MASS"],
                 process_model_parts=[
                     ProcessModelPart(
                         pm_id="PM-1-1", description="Recent payment-action count"
@@ -84,8 +83,8 @@ def _control_structure() -> ControlStructure:
     )
 
 
-def _loss_analysis() -> LossAnalysis:
-    return LossAnalysis(
+def _loss_analysis() -> LossView:
+    return LossView(
         risk_card_losses=[],
         use_case_losses=[
             Loss(
@@ -126,8 +125,8 @@ def _loss_analysis() -> LossAnalysis:
     )
 
 
-def _threat(*, constraint_id: str = "SC-MASS") -> StructuralThreat:
-    return StructuralThreat(
+def _threat(*, constraint_id: str = "SC-MASS") -> CandidateInput:
+    return CandidateInput(
         ica_slot_id="RESP-1:CA-1-1:INCORRECT",
         ica_id="RESP-1:CA-1-1:INCORRECT:1",
         ica_text=(
@@ -141,29 +140,24 @@ def _threat(*, constraint_id: str = "SC-MASS") -> StructuralThreat:
     )
 
 
-def _threat_of_type(uca_type: UCAType) -> StructuralThreat:
+def _threat_of_type(uca_type: UCAType) -> CandidateInput:
     """The standard threat with its ICA type replaced."""
     threat = _threat()
-    return threat.model_copy(
-        update={
-            "ica_slot_id": threat.ica_slot_id.replace("INCORRECT", uca_type.value),
-            "ica_id": threat.ica_id.replace("INCORRECT", uca_type.value),
-        }
+    return replace(
+        threat,
+        ica_slot_id=threat.ica_slot_id.replace("INCORRECT", uca_type.value),
+        ica_id=threat.ica_id.replace("INCORRECT", uca_type.value),
     )
 
 
-def _structure_with_effect(effect_kind: ControlActionEffectKind) -> ControlStructure:
+def _structure_with_effect(effect_kind: ControlActionEffectKind) -> ControlView:
     """The standard structure whose one control action has ``effect_kind``."""
     structure = _control_structure()
-    action = (
-        structure.responsibilities[0]
-        .control_actions[0]
-        .model_copy(update={"effect_kind": effect_kind})
+    action = replace(
+        structure.responsibilities[0].control_actions[0], effect_kind=effect_kind
     )
-    responsibility = structure.responsibilities[0].model_copy(
-        update={"control_actions": [action]}
-    )
-    return structure.model_copy(update={"responsibilities": [responsibility]})
+    responsibility = replace(structure.responsibilities[0], control_actions=[action])
+    return replace(structure, responsibilities=[responsibility])
 
 
 def _context():

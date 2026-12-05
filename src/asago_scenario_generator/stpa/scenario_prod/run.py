@@ -36,19 +36,21 @@ from asago_scenario_generator.stpa.infra.llm import (
 )
 from asago_scenario_generator.stpa.infra.manifest_helpers import (
     count_calls_by_stage,
-    hash_model,
 )
 from asago_scenario_generator.stpa.infra.templates import (
     TemplateLoader,
     hash_prompt_templates,
 )
 from asago_scenario_generator.stpa.infra.yaml_io import write_yaml
-from asago_scenario_generator.stpa.models.control_structure import ControlStructure
-from asago_scenario_generator.stpa.models.enriched_threat_set import EnrichedThreatSet
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
+    LossView,
+    hash_value,
+)
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionTargetProfile,
 )
-from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 from asago_scenario_generator.stpa.models.run_identity import ExecutionRunIdentity
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
@@ -247,9 +249,9 @@ BeliefProjector = Callable[[list[ScenarioSpec], Path], list[ScenarioSpec]]
 def run_sp3(
     *,
     llm_client: LLMClient,
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
     run_dir: Path,
     max_workers: int = 1,
     temperature: float | None = None,
@@ -281,7 +283,7 @@ def run_sp3(
 
     Args:
         llm_client: LLM client for making completion calls.
-        enriched_threat_set: SP2 enriched threat set.
+        candidates: One candidate per realised unsafe control action.
         control_structure: SP1 control structure.
         loss_analysis: SP1 loss analysis.
         run_dir: Directory for output artifacts.
@@ -319,7 +321,7 @@ def run_sp3(
             reviewed.  ``None`` leaves the derivation to the constraint
             records alone.
         condition_families: Optional family plans aligned with
-            ``enriched_threat_set.structural_threats``. Each plan's family is
+            ``candidates``. Each plan's family is
             rendered as a Stage 5 condition hint and its cited context row
             as the request's row section, and the run writes
             ``condition-families.yaml`` with the hint, the capped-out
@@ -353,19 +355,17 @@ def run_sp3(
     temperature = effective_temperature(llm_client, temperature)
 
     stage_errors: list[str] = []
-    candidate_builders = _candidate_outcome_builders(
-        enriched_threat_set.structural_threats
-    )
+    candidate_builders = _candidate_outcome_builders(candidates)
     _verify_sp3_target_inputs(
         run_dir=run_dir,
-        structural_threats=enriched_threat_set.structural_threats,
+        structural_threats=candidates,
         condition_families=condition_families,
         execution_target_profile=execution_target_profile,
         target_observations=target_observations,
     )
     inputs = _SP3Inputs(
         llm_client=llm_client,
-        enriched_threat_set=enriched_threat_set,
+        candidates=candidates,
         control_structure=control_structure,
         loss_analysis=loss_analysis,
         run_dir=run_dir,
@@ -394,7 +394,7 @@ def run_sp3(
     ) = _run_stages_5_and_6(inputs, stage_errors, candidate_builders)
     all_validation_errors = _stage7_outputs(
         scenario_envelopes,
-        enriched_threat_set,
+        candidates,
         control_structure,
         loss_analysis,
     )
@@ -402,7 +402,7 @@ def run_sp3(
     _write_manifest(
         run_dir=run_dir,
         llm_client=llm_client,
-        enriched_threat_set=enriched_threat_set,
+        candidates=candidates,
         control_structure=control_structure,
         loss_analysis=loss_analysis,
         scenario_envelopes=published_scenario_envelopes,
@@ -480,9 +480,9 @@ class _SP3Inputs:
     """The resolved run_sp3 inputs Stages 5 and 6 read; never mutated."""
 
     llm_client: LLMClient
-    enriched_threat_set: EnrichedThreatSet
-    control_structure: ControlStructure
-    loss_analysis: LossAnalysis
+    candidates: Sequence[CandidateInput]
+    control_structure: ControlView
+    loss_analysis: LossView
     run_dir: Path
     scenarios_dir: Path
     loader: TemplateLoader
@@ -587,7 +587,7 @@ def _run_stages_5_and_6(
     observed_operations = observed_operation_names(profile)
     scenario_specs = _collect_stage5_specs(
         inputs.llm_client,
-        inputs.enriched_threat_set,
+        inputs.candidates,
         inputs.control_structure,
         inputs.loss_analysis,
         run_dir,
@@ -908,8 +908,8 @@ def _skip_stage5_remaining_candidates(
 def _run_stage5_candidate(
     llm_client: LLMClient,
     threat: Any,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    control_structure: ControlView,
+    loss_analysis: LossView,
     run_dir: Path,
     index: int,
     loader: TemplateLoader,
@@ -960,9 +960,9 @@ def _run_stage5_candidate(
 
 def _collect_stage5_specs(
     llm_client: LLMClient,
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
     run_dir: Path,
     loader: TemplateLoader,
     temperature: float,
@@ -982,7 +982,7 @@ def _collect_stage5_specs(
     any request is sent, so a circuit break never marks it skipped.
     """
     specs: list[ScenarioSpec] = []
-    threats = enriched_threat_set.structural_threats
+    threats = candidates
     for index, plan in enumerate(condition_families or ()):
         if plan.not_applicable is not None:
             _record_not_applicable(
@@ -1052,7 +1052,7 @@ def _write_scenario_handoff_artifacts(
     envelope: ScenarioEnvelope,
     scenarios_dir: Path,
     *,
-    loss_analysis: LossAnalysis | None,
+    loss_analysis: LossView | None,
     environment_bound: bool,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1085,7 +1085,7 @@ def _write_scenario_handoff_artifacts(
 def _checked_scenario_handoff(
     envelope: ScenarioEnvelope,
     *,
-    loss_analysis: LossAnalysis | None,
+    loss_analysis: LossView | None,
     environment_bound: bool,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1122,7 +1122,7 @@ def _publish_stage6_artifacts(
     prior_error_count: int,
     builder: _CandidateOutcomeBuilder | None,
     *,
-    loss_analysis: LossAnalysis | None = None,
+    loss_analysis: LossView | None = None,
     environment_bound: bool = False,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1171,7 +1171,7 @@ def _persist_functional_test_candidates(
     stage_errors: list[str],
     candidate_builders: list[_CandidateOutcomeBuilder] | None,
     *,
-    loss_analysis: LossAnalysis | None = None,
+    loss_analysis: LossView | None = None,
     environment_bound: bool = False,
     enriched_operations: Mapping[str, str] | None = None,
     observed_operations: tuple[str, ...] | None = None,
@@ -1241,7 +1241,7 @@ def _persist_functional_test_candidates(
 
 def _render_stage6_candidate(
     spec: ScenarioSpec,
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
     scenarios_dir: Path,
     stage_errors: list[str],
     *,
@@ -1312,7 +1312,7 @@ def _mark_unresolved_stage6_candidates(
 
 def _collect_stage6_artifacts(
     scenario_specs: list[ScenarioSpec],
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
     scenarios_dir: Path,
     stage_errors: list[str],
     *,
@@ -1388,16 +1388,16 @@ def _mark_candidate_failure(
 
 def _stage7_outputs(
     scenario_envelopes: list[ScenarioEnvelope],
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
 ) -> list[str]:
     """Validate accepted scenarios and their traceability."""
     validation_errors: list[str] = []
     for envelope in scenario_envelopes:
         _validate_envelope_stage7(envelope, loss_analysis, validation_errors)
     trace_errors = validate_traceability(
-        scenario_envelopes, enriched_threat_set, control_structure, loss_analysis
+        scenario_envelopes, candidates, control_structure, loss_analysis
     )
     return validation_errors + _format_traceability_errors(trace_errors)
 
@@ -1410,14 +1410,14 @@ def _format_traceability_errors(errors: list[TraceabilityError]) -> list[str]:
 def _run_stage5_for_threat(
     llm_client: LLMClient,
     threat,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     run_dir: Path,
     scenario_index: int,
     loader: TemplateLoader,
     temperature: float,
     stage_errors: list[str],
     *,
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
     scenario_contexts: Mapping[str, ScenarioGenerationContext] | None = None,
     execution_target_profile: ExecutionTargetProfile | None = None,
     target_observations: TargetObservationSnapshot | None = None,
@@ -1534,7 +1534,7 @@ def _stage5_bdi(
 
 
 def _stage5_defender_bdi(
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     target_resp_id: str,
     stage_errors: list[str],
     *,
@@ -1554,8 +1554,8 @@ def _stage5_defender_bdi(
 
 def _stage5_context(
     threat,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    control_structure: ControlView,
+    loss_analysis: LossView,
     scenario_index: int,
     supplied: Mapping[str, ScenarioGenerationContext] | None,
     stage_errors: list[str],
@@ -1576,8 +1576,8 @@ def _stage5_context(
 
 def _scenario_context_for_threat(
     threat,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    control_structure: ControlView,
+    loss_analysis: LossView,
     scenario_index: int,
     supplied: Mapping[str, ScenarioGenerationContext] | None,
 ) -> ScenarioGenerationContext:
@@ -1596,8 +1596,8 @@ def _scenario_context_for_threat(
 
 def _select_scenario_context(
     threat,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    control_structure: ControlView,
+    loss_analysis: LossView,
     scenario_index: int,
     supplied: Mapping[str, ScenarioGenerationContext] | None,
 ) -> ScenarioGenerationContext:
@@ -1638,7 +1638,7 @@ def _scenario_context_matches_threat(
 
 def _validate_stage5_spec(
     spec: ScenarioSpec,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     stage_errors: list[str],
 ) -> None:
     """Run stage-local validators for a Stage 5 scenario spec."""
@@ -1694,7 +1694,7 @@ def _run_stage6_for_spec(
 
 def _validate_envelope_stage7(
     envelope: ScenarioEnvelope,
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
     validation_errors: list[str],
 ) -> None:
     """Run stage-local validators for a single envelope in Stage 7.
@@ -1857,16 +1857,16 @@ def _text_or_none(value: object) -> str | None:
 
 
 def _manifest_input_hashes(
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
     preserved: _PreservedStageKeys,
     target_observations: TargetObservationSnapshot | None,
 ) -> dict[str, str]:
     input_hashes = {
-        "enriched_threat_set": hash_model(enriched_threat_set),
-        "control_structure": hash_model(control_structure),
-        "loss_analysis": hash_model(loss_analysis),
+        "candidates": hash_value(tuple(candidates)),
+        "control_structure": hash_value(control_structure),
+        "loss_analysis": hash_value(loss_analysis),
     }
     if preserved.loss_analysis_input_hash is not None:
         # A pinned run's manifest input hash is the digest of the supplied
@@ -1913,9 +1913,9 @@ def _manifest_stage_summary(
 def _write_manifest(
     run_dir: Path,
     llm_client: LLMClient,
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
     scenario_envelopes: list[ScenarioEnvelope],
     validation_errors: list[str],
     max_workers: int,
@@ -1934,7 +1934,7 @@ def _write_manifest(
     """
     preserved = _preserved_stage_keys(run_dir)
     input_hashes = _manifest_input_hashes(
-        enriched_threat_set,
+        candidates,
         control_structure,
         loss_analysis,
         preserved,

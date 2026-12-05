@@ -10,11 +10,7 @@ import yaml
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-    StructuralThreat,
-)
+from asago_scenario_generator.analysis_intake.run_input import CandidateInput
 from asago_scenario_generator.stpa.scenario_prod.handoff import (
     read_handoff_document,
     verify_handoff_digest,
@@ -60,7 +56,7 @@ RUN_STAGES = (
 def _run_sp3(client, ets, cs, la, run_dir, **overrides):
     return run_sp3(
         llm_client=client,
-        enriched_threat_set=ets,
+        candidates=ets,
         control_structure=cs,
         loss_analysis=la,
         run_dir=run_dir,
@@ -103,7 +99,7 @@ def test_execution_publication_needs_no_presentation_model_calls(tmp_path) -> No
     client = _setup_mock_client(num_threats=1)
     result = run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=tmp_path,
@@ -132,7 +128,7 @@ def test_run_sp3_writes_no_copy_of_its_inputs(tmp_path):
 
     run_sp3(
         llm_client=client,
-        enriched_threat_set=_make_ets(num_threats=1),
+        candidates=_make_ets(num_threats=1),
         control_structure=make_cs(),
         loss_analysis=make_loss_analysis(),
         run_dir=run_dir,
@@ -153,7 +149,7 @@ def test_run_sp3_rejects_tampered_target_profile_before_provider_call(tmp_path):
     with pytest.raises(ValueError, match="semantic_digest"):
         run_sp3(
             llm_client=client,
-            enriched_threat_set=_make_ets(num_threats=1),
+            candidates=_make_ets(num_threats=1),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=run_dir,
@@ -191,7 +187,7 @@ class TestFullRun:
 
         result = run_sp3(
             llm_client=client,
-            enriched_threat_set=_make_ets(num_threats=1),
+            candidates=_make_ets(num_threats=1),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=run_dir,
@@ -216,7 +212,7 @@ class TestFullRun:
         with TemporaryDirectory() as tmpdir:
             run_sp3(
                 llm_client=client,
-                enriched_threat_set=_make_ets(num_threats=1),
+                candidates=_make_ets(num_threats=1),
                 control_structure=make_cs(),
                 loss_analysis=make_loss_analysis(),
                 run_dir=Path(tmpdir),
@@ -290,7 +286,7 @@ class TestFullRun:
             assert "stage_summary" in manifest
             assert "stage_5" in manifest["stage_summary"]
             assert "input_hashes" in manifest
-            assert "enriched_threat_set" in manifest["input_hashes"]
+            assert "candidates" in manifest["input_hashes"]
             assert "control_structure" in manifest["input_hashes"]
             assert "loss_analysis" in manifest["input_hashes"]
             assert "prompt_hashes" in manifest
@@ -347,9 +343,9 @@ class TestErrorPaths:
         """A threat with an invalid responsibility ID is skipped with an error."""
         cs = make_cs()
         la = make_loss_analysis()
-        ets = EnrichedThreatSet(
-            structural_threats=[
-                StructuralThreat(
+        ets = tuple(
+            [
+                CandidateInput(
                     ica_slot_id="RESP-99:CA-1-1:NOT_PROVIDED",
                     ica_id="RESP-99:CA-1-1:NOT_PROVIDED:1",
                     ica_text="t",
@@ -358,15 +354,7 @@ class TestErrorPaths:
                     related_hazards=["H-1"],
                     related_constraints=["SC-1"],
                 ),
-            ],
-            coverage_analysis=CoverageAnalysis(
-                structural_coverage={
-                    "total_slots": 1,
-                    "non_na": 1,
-                    "na": 0,
-                    "coverage_rate": 1.0,
-                },
-            ),
+            ]
         )
         client = MockLLMClient()
 
@@ -414,7 +402,7 @@ class TestErrorPaths:
         with TemporaryDirectory() as tmpdir:
             result = run_sp3(
                 llm_client=client,
-                enriched_threat_set=_make_ets(num_threats=1),
+                candidates=_make_ets(num_threats=1),
                 control_structure=make_cs(),
                 loss_analysis=make_loss_analysis(),
                 run_dir=Path(tmpdir),
@@ -464,7 +452,7 @@ class TestErrorPaths:
         monkeypatch.setattr(run_module, "_write_scenario_handoff_artifacts", fail_write)
         result = run_sp3(
             llm_client=client,
-            enriched_threat_set=_make_ets(num_threats=1),
+            candidates=_make_ets(num_threats=1),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=tmp_path,
@@ -492,7 +480,7 @@ class TestErrorPaths:
         monkeypatch.setattr(run_module, "_write_scenario_handoff_artifacts", fail_write)
         result = run_sp3(
             llm_client=client,
-            enriched_threat_set=_make_ets(num_threats=1),
+            candidates=_make_ets(num_threats=1),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=tmp_path,
@@ -521,7 +509,7 @@ class TestErrorPaths:
         monkeypatch.setattr(run_module, "_checked_scenario_handoff", reject_handoff)
         result = run_sp3(
             llm_client=_setup_mock_client(1),
-            enriched_threat_set=_make_ets(num_threats=1),
+            candidates=_make_ets(num_threats=1),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=tmp_path,
@@ -557,7 +545,7 @@ class TestErrorPaths:
         monkeypatch.setattr(run_module, "_write_scenario_handoff_artifacts", fail_one)
         result = run_sp3(
             llm_client=_setup_mock_client(2),
-            enriched_threat_set=_make_ets(num_threats=2),
+            candidates=_make_ets(num_threats=2),
             control_structure=make_cs(),
             loss_analysis=make_loss_analysis(),
             run_dir=tmp_path,
@@ -650,7 +638,7 @@ class TestTargetInputPins:
         with pytest.raises((TypeError, ValueError)) as raised:
             run_sp3(
                 llm_client=client,
-                enriched_threat_set=_make_ets(num_threats=1),
+                candidates=_make_ets(num_threats=1),
                 control_structure=make_cs(),
                 loss_analysis=make_loss_analysis(),
                 run_dir=tmp_path / "run",

@@ -2,7 +2,7 @@
 
 SP3 internal, produced by Stage 5.
 
-Cross-artifact validation against ControlStructure requires the
+Cross-artifact validation against ControlView requires the
 referencing model to have access to the referenced model. This is
 handled by the ``validate_against`` method.
 """
@@ -47,13 +47,13 @@ from asago_scenario_generator.stpa.observation_contract import (
 )
 
 if TYPE_CHECKING:
-    from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+    from asago_scenario_generator.analysis_intake.run_input import ControlView
 
 
 class DefenderBelief(BaseModel):
     """A defender belief referencing a process model part."""
 
-    pm_id: str  # references ControlStructure PM
+    pm_id: str  # references ControlView PM
     content: str
     vulnerability: str  # LLM-added annotation
 
@@ -66,7 +66,7 @@ class DefenderDesire(BaseModel):
     ``constraint_id`` that gives the desire its normative meaning.
     """
 
-    resp_id: str  # references ControlStructure RESP
+    resp_id: str  # references ControlView RESP
     content: str
     constraint_id: str | None = Field(
         default=None,
@@ -77,7 +77,7 @@ class DefenderDesire(BaseModel):
 class DefenderIntention(BaseModel):
     """A defender intention referencing a control action."""
 
-    ca_id: str  # references ControlStructure CA
+    ca_id: str  # references ControlView CA
     content: str
 
 
@@ -333,8 +333,8 @@ class ScenarioSpec(BaseModel):
                 "contract id, and contract digest"
             )
 
-    def validate_against(self, control_structure: ControlStructure) -> None:
-        """Validate scenario spec references against a ControlStructure.
+    def validate_against(self, control_structure: ControlView) -> None:
+        """Validate scenario spec references against a ControlView.
 
         Checks:
         - Every DefenderBelief.pm_id references a valid PM.
@@ -387,7 +387,7 @@ class ScenarioSpec(BaseModel):
 
 
 def _build_lookup_maps(
-    cs: ControlStructure,
+    cs: ControlView,
 ) -> tuple[set[str], set[str], set[str], dict[str, str]]:
     """Build lookup maps from a control structure's responsibilities.
 
@@ -437,7 +437,7 @@ def _validate_target(
 def _validate_coordination_target(
     link_id: str,
     mechanism_id: str,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
 ) -> None:
     """Validate a CL/CM target without treating it as RESP/CA."""
     links = [

@@ -8,9 +8,9 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
-    ControlStructure,
+    ControlView,
     FeedbackChannel,
     ElementRef,
     ProcessModelPart,
@@ -32,7 +32,7 @@ from tests.stpa.helpers import make_minimal_control_structure
 
 def _make_control_structure(
     with_resp2: bool = False,
-) -> ControlStructure:
+) -> ControlView:
     if not with_resp2:
         return make_minimal_control_structure()
     responsibilities = [
@@ -75,7 +75,7 @@ def _make_control_structure(
             ],
         )
     )
-    return ControlStructure(responsibilities=responsibilities)
+    return ControlView(responsibilities=responsibilities)
 
 
 def _make_scenario_spec(

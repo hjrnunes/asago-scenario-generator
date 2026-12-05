@@ -2,28 +2,26 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
-    SecurityConstraint,
-)
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
+    ControlView,
     ControlledProcess,
-    ControlStructure,
     ElementRef,
     FeedbackChannel,
+    Hazard,
+    Loss,
+    LossProvenance,
+    LossView,
     ProcessModelPart,
     Responsibility,
+    SecurityConstraint,
 )
 from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 
 
 def make_cs(
     include_resp2: bool = False,
-) -> ControlStructure:
+) -> ControlView:
     cps = [ControlledProcess(cp_id="CP-1", description="Interface")]
     resp1 = Responsibility(
         resp_id="RESP-1",
@@ -77,12 +75,12 @@ def make_cs(
                 ],
             )
         )
-    return ControlStructure(responsibilities=responsibilities, controlled_processes=cps)
+    return ControlView(responsibilities=responsibilities, controlled_processes=cps)
 
 
-def make_loss_analysis() -> LossAnalysis:
+def make_loss_analysis() -> LossView:
     """Return one risk-card loss, one hazard, and one constraint (L-1, H-1, SC-1)."""
-    return LossAnalysis(
+    return LossView(
         risk_card_losses=[
             Loss(
                 loss_id="L-1",

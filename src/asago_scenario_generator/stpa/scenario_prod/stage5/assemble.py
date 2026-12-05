@@ -10,10 +10,10 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     validate_factor_sources,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
 from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_context import (
     ScenarioGenerationContext,
@@ -74,8 +74,8 @@ class ScenarioAssembly:
     """
 
     defender_bdi: DefenderBDI
-    threat: StructuralThreat
-    control_structure: ControlStructure
+    threat: CandidateInput
+    control_structure: ControlView
     scenario_index: int
 
 
@@ -156,7 +156,7 @@ def _assemble(
 
 def _validate_context_matches_threat(
     context: ScenarioGenerationContext,
-    threat: StructuralThreat,
+    threat: CandidateInput,
     scenario_index: int,
 ) -> None:
     """Reject an attempt to assemble provider output under different authority."""
@@ -180,7 +180,7 @@ def _context_threat_identity(
 
 
 def _threat_identity(
-    threat: StructuralThreat,
+    threat: CandidateInput,
     scenario_index: int,
 ) -> tuple[str, str | None, str, str, str, str]:
     """Return the threat identity in the context comparison order."""
@@ -226,7 +226,7 @@ def _materialize_causal_factors(
 
 def _validate_assembled_factors(
     causal_factors: list[CausalFactor],
-    control_structure: ControlStructure,
+    control_structure: ControlView,
     context: ScenarioGenerationContext,
 ) -> None:
     """Validate factor references against the structure and the context."""
