@@ -1200,18 +1200,6 @@ def _hidden_values(
     )
 
 
-def control_structure_context_tables(
-    structure: ControlStructure,
-) -> tuple[ContextTable, ...]:
-    """Return the context table of every action that has one, in model order."""
-    tables = (
-        control_action_context_table(structure, action.ca_id)
-        for resp in structure.responsibilities
-        for action in resp.control_actions
-    )
-    return tuple(table for table in tables if table is not None)
-
-
 def _locate_control_action(
     structure: ControlStructure, ca_id: str
 ) -> tuple[Responsibility, ControlAction] | None:

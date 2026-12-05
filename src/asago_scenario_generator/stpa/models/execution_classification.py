@@ -167,12 +167,6 @@ class InventoryCompleteness(str, Enum):
     observed_complete = "observed_complete"
 
 
-class DiscoveryMode(str, Enum):
-    """Whether discovery only observes the protocol or may call tools."""
-
-    schema_only = "schema_only"
-
-
 class TargetDiscoveryDiagnosticCode(str, Enum):
     """Closed scanner diagnostic vocabulary."""
 
@@ -796,7 +790,6 @@ __all__ = [
     "ExecutionResourceKind",
     "ExecutionSurface",
     "ExecutionTargetProfile",
-    "DiscoveryMode",
     "DiscoveryProvenance",
     "InventoryAuthority",
     "InventoryCompleteness",

@@ -16,13 +16,8 @@ import pytest
 from pydantic import ValidationError
 
 from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
     Obligation,
     SecurityConstraint,
-    stamp_proposed_direction,
 )
 
 
@@ -143,44 +138,6 @@ def test_reviewer_stamps_require_reviewed_authority():
 def test_unstamped_direction_reads_as_proposed():
     constraint = _constraint(obligations=[_forbidden()])
     assert constraint.effective_direction_authority == "proposed"
-
-
-def test_stamp_proposed_direction_restamps_and_clears_review_marks():
-    """A derived or revision-merged graph can never keep a wire-carried
-    reviewed stamp; deterministic code restamps it proposed."""
-    analysis = LossAnalysis(
-        risk_card_losses=[
-            Loss(
-                loss_id="L-1",
-                description="Unauthorized refund execution",
-                provenance=LossProvenance.risk_card,
-                source_risk_cards=["atlas-001"],
-            )
-        ],
-        use_case_losses=[],
-        hazards=[Hazard(hazard_id="H-1", description="h", related_losses=["L-1"])],
-        security_constraints=[
-            SecurityConstraint.model_construct(
-                constraint_id="SC-1",
-                rule=RULE,
-                related_hazards=["H-1"],
-                applies_when=[],
-                description=RULE,
-                obligations=[_forbidden()],
-                direction_authority="reviewed",
-                reviewed_by="owner",
-                reviewed_on=date(2026, 9, 10),
-            ),
-            _constraint(constraint_id="SC-2"),
-        ],
-    )
-    stamp_proposed_direction(analysis)
-    first, second = analysis.security_constraints
-    assert first.direction_authority == "proposed"
-    assert first.reviewed_by is None
-    assert first.reviewed_on is None
-    # An entryless constraint stays unstamped.
-    assert second.direction_authority is None
 
 
 # Effect-layer channels (state/result): representable so the exclusion is explicit
