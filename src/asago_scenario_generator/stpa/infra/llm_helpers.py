@@ -763,6 +763,34 @@ def _validation_retry_requested(
     )
 
 
+def _requests_sent(state: _SafeCallState) -> int:
+    """Count the requests one attempt put on the wire, retries and fallbacks included."""
+    return state.dispatched + state.transport_retries + state.fallback_requests
+
+
+def _policy_correction_prompt(
+    policy: CorrectionPolicy,
+    user_prompt: str,
+    response_format: type[BaseModel],
+    error: Exception,
+    prior_result: LLMResult | None,
+) -> str:
+    """Build the prompt of the correction *policy* asks for after *error*."""
+    return correction_prompt(
+        original_prompt=user_prompt,
+        feedback=(
+            policy.feedback(error) if callable(policy.feedback) else policy.feedback
+        ),
+        error=error,
+        response_format=response_format,
+        include_schema=policy.include_schema,
+        prior_result=prior_result,
+        include_prior_response=policy.include_response,
+        error_note=policy.error_note(error) if policy.error_note else "",
+        response_view=policy.response_view,
+    )
+
+
 @dataclass(frozen=True)
 class CorrectionPolicy:
     """Which failed responses earn another request, and what it carries.
@@ -1319,16 +1347,12 @@ def call_with_policy(
                 model,
                 state.result,
                 None,
-                _dispatched(
-                    calls + 1 + state.transport_retries + state.fallback_requests
-                ),
+                _dispatched(calls + _requests_sent(state)),
                 attempt_number=attempt_number,
                 attempt_id=state.logged_attempt_id,
             )
         except Exception as exc:
-            calls += (
-                state.dispatched + state.transport_retries + state.fallback_requests
-            )
+            calls += _requests_sent(state)
             error_msg = _log_structured_failure(
                 llm_client=llm_client,
                 run_dir=run_dir,
@@ -1359,20 +1383,8 @@ def call_with_policy(
                 validation_retries_remaining -= 1
                 attempt_number += 1
                 retry_of = state.logged_attempt_id
-                attempt_user_prompt = correction_prompt(
-                    original_prompt=user_prompt,
-                    feedback=(
-                        policy.feedback(exc)
-                        if callable(policy.feedback)
-                        else policy.feedback
-                    ),
-                    error=exc,
-                    response_format=response_format,
-                    include_schema=policy.include_schema,
-                    prior_result=state.result,
-                    include_prior_response=policy.include_response,
-                    error_note=policy.error_note(exc) if policy.error_note else "",
-                    response_view=policy.response_view,
+                attempt_user_prompt = _policy_correction_prompt(
+                    policy, user_prompt, response_format, exc, state.result
                 )
                 continue
             return CallOutcome(

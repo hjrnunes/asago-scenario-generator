@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
 from pydantic import BaseModel
 
 from asago_scenario_generator.stpa.infra.call_log import (
@@ -16,7 +14,6 @@ from asago_scenario_generator.stpa.infra.call_log import (
     append_call_log,
     call_log_of,
     make_call_log_entry,
-    mark_call_published,
 )
 from asago_scenario_generator.stpa.infra.llm import LLMResult
 from asago_scenario_generator.stpa.infra.llm_helpers import (
@@ -78,49 +75,6 @@ def test_returned_entries_are_copies(tmp_path: Path) -> None:
     log.entries(tmp_path).append({})
 
     assert [e["step"] for e in log.entries(tmp_path)] == ["a"]
-
-
-def test_publishing_updates_the_records_and_the_file(tmp_path: Path) -> None:
-    log = CallLog()
-    entries = [_entry(), _entry(), _entry("other")]
-    for entry in entries:
-        entry["semantic_validation_passed"] = True
-    append_call_log(entries, tmp_path, log)
-
-    mark_call_published(tmp_path, "stage", "call", log)
-
-    recorded = log.entries(tmp_path)
-    assert [e["published"] for e in recorded] == [False, True, False]
-    assert recorded == _file_entries(tmp_path)
-
-
-def test_publishing_reads_the_records_not_the_file(tmp_path: Path) -> None:
-    log = CallLog()
-    entry = _entry()
-    entry["semantic_validation_passed"] = True
-    append_call_log([entry], tmp_path, log)
-    (tmp_path / "calls.jsonl").write_text("not json\n", encoding="utf-8")
-
-    mark_call_published(tmp_path, "stage", "call", log)
-
-    assert log.entries(tmp_path)[0]["published"] is True
-    first, event = (tmp_path / "calls.jsonl").read_text().splitlines()
-    assert first == "not json"
-    assert json.loads(event) == {
-        "kind": "call-published",
-        "attempt_id": entry["attempt_id"],
-    }
-
-
-def test_publishing_rejects_a_missing_or_unvalidated_call(tmp_path: Path) -> None:
-    log = CallLog()
-    with pytest.raises(ValueError, match="missing call log"):
-        mark_call_published(tmp_path, "stage", "call", log)
-    append_call_log(
-        [_entry(success=False, semantic_validation_passed=False)], tmp_path, log
-    )
-    with pytest.raises(ValueError, match="without semantic validation"):
-        mark_call_published(tmp_path, "stage", "call", log)
 
 
 def test_call_log_of_reads_a_clients_session(tmp_path: Path) -> None:

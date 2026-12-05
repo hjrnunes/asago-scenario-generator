@@ -33,10 +33,10 @@ call stopped before dispatch) has an empty ``provider_requests`` and keeps the
 prompt text and the raw, cleaned and stringified response instead.  Entries
 written before calls named their records have no ``provider_requests``.
 
-Publishing a call appends one event line, ``{"kind": "call-published",
-"attempt_id": ...}``, instead of rewriting the file.  :func:`call_entries`
-folds each event into the latest entry before it with that ``attempt_id``;
-read the file through it rather than line by line.
+Logs written earlier can hold publication event lines, ``{"kind":
+"call-published", "attempt_id": ...}``.  :func:`call_entries` folds each event
+into the latest entry before it with that ``attempt_id``; read the file
+through it rather than line by line.
 """
 
 from __future__ import annotations
@@ -425,10 +425,9 @@ class CallLog:
     """The call entries of one run, held in memory per run directory.
 
     A provider-call session owns one. Each entry is stored as
-    :func:`call_entries` reads it back from ``calls.jsonl``, publication
-    included, so a reader of the records sees what a reader of the file
-    would. Mutate it only through :func:`append_call_log` and
-    :func:`mark_call_published`, which keep the file and the records together.
+    :func:`call_entries` reads it back from ``calls.jsonl``, so a reader of
+    the records sees what a reader of the file would. Mutate it only through
+    :func:`append_call_log`, which keeps the file and the records together.
     """
 
     def __init__(self) -> None:
@@ -516,41 +515,3 @@ def append_call_log(
             call_log._entries.setdefault(call_log._key(run_dir), []).extend(
                 json.loads(line) for line in lines
             )
-
-
-def mark_call_published(
-    run_dir: Path, stage: str, step: str, call_log: CallLog | None = None
-) -> None:
-    """Mark the latest matching validated call as compiled and published.
-
-    The file gains one publication event naming the call's ``attempt_id``;
-    its earlier lines are not rewritten. With *call_log*, the entries come
-    from its records rather than the file, and the record is updated too.
-    """
-    with _call_log_lock:
-        if call_log is None:
-            entries = read_call_entries(run_dir)
-        else:
-            entries = call_log._entries.get(call_log._key(run_dir))
-        if entries is None:
-            raise ValueError("cannot publish lifecycle for a missing call log")
-        match = _latest_validated_call(entries, stage=stage, step=step)
-        match["compiled"] = True
-        match["published"] = True
-        event = {"kind": PUBLISHED_KIND, "attempt_id": match.get("attempt_id")}
-        _append_lines(Path(run_dir), [f"{json.dumps(event, ensure_ascii=False)}\n"])
-
-
-def _latest_validated_call(
-    entries: list[dict[str, Any]], *, stage: str, step: str
-) -> dict[str, Any]:
-    """Resolve the latest exact call and require semantic validation."""
-    matches = (
-        entry
-        for entry in reversed(entries)
-        if entry.get("stage") == stage and entry.get("step") == step
-    )
-    match = next(matches, None)
-    if match is None or not match.get("semantic_validation_passed", False):
-        raise ValueError("cannot publish a call without semantic validation")
-    return match
