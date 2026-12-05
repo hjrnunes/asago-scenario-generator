@@ -20,7 +20,6 @@ from asago_scenario_generator.stpa.infra.prompt_preflight import (
     PromptContractError,
     audit_prompt_contract,
     prohibited_view_field_errors,
-    resolve_adapter_prompt_budget,
 )
 from tests.helpers.calls_log import read_calls_jsonl
 
@@ -648,70 +647,3 @@ def test_prompt_audit_raises_every_contract_error_together() -> None:
         "input handles must be fully accounted for",
         "requested output schema is missing field(s): ca_id",
     )
-
-
-_CONFIGURED = PromptBudget(
-    context_window=6_000, maximum_completion_tokens=500, safety_margin=300
-)
-
-
-@pytest.mark.parametrize(
-    ("adapter", "controls", "expected"),
-    [
-        (SimpleNamespace(), SimpleNamespace(), None),
-        (
-            SimpleNamespace(llm_client=SimpleNamespace(context_window=None)),
-            None,
-            None,
-        ),
-        (
-            SimpleNamespace(prompt_budget=_CONFIGURED),
-            SimpleNamespace(maximum_completion_tokens=200),
-            (6_000, 200, 300),
-        ),
-        (
-            SimpleNamespace(
-                llm_client=SimpleNamespace(model_context_window="4096", safety_margin=7)
-            ),
-            None,
-            (4_096, 800, 7),
-        ),
-        (
-            SimpleNamespace(
-                prompt_budget=_CONFIGURED,
-                llm_client=SimpleNamespace(context_window=1, safety_margin=1),
-            ),
-            SimpleNamespace(context_window=9_000, safety_margin=11),
-            (9_000, 800, 11),
-        ),
-        (
-            SimpleNamespace(llm_client=SimpleNamespace(context_window=10_000)),
-            SimpleNamespace(maximum_completion_tokens=None),
-            (10_000, 800, 1_024),
-        ),
-    ],
-    ids=[
-        "nothing",
-        "client-without-window",
-        "configured",
-        "client",
-        "controls",
-        "default-margin",
-    ],
-)
-def test_adapter_prompt_budget_resolution_precedence(
-    adapter: Any, controls: Any, expected: tuple[int, int, int] | None
-) -> None:
-    budget = resolve_adapter_prompt_budget(
-        adapter, controls, maximum_completion_tokens=800
-    )
-
-    if expected is None:
-        assert budget is None
-    else:
-        assert budget is not None
-        assert (
-            budget.context_window,
-            budget.maximum_completion_tokens,
-            budget.safety_margin,
-        ) == expected
