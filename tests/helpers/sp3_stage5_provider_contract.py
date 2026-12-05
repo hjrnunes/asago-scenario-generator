@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from tests.helpers.sp3_scenario_continuity import (
     _loss_analysis,
     _structure_with_effect,

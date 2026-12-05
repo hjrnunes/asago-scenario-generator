@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from tests.stpa.sp1_helpers import MockLLMClient
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from tests.helpers.sp3_stage5_provider_contract import (
     _typed_tool_assembly,
     _provider_payload,

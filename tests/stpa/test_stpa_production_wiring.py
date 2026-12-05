@@ -40,10 +40,10 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
     ControlledProcess,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.scenario_prod.run import run_sp3
 from tests.stpa.sp1_helpers import MockLLMClient
 from tests.helpers.sp3_run import _semantics_wire

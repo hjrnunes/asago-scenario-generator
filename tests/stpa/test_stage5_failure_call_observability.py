@@ -26,7 +26,7 @@ from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
     TargetOperationReference,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.observation_contract import (
     ObservationContract,
     default_observation_contract,

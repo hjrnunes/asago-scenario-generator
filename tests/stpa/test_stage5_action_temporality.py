@@ -12,9 +12,9 @@ import json
 
 import pytest
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionTemporality,
-    ControlStructure,
 )
 from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,

@@ -12,13 +12,13 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalEvidenceStatus,
     CausalFactor,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
     ControlActionTemporality,
     FeedbackUpdateAuthority,
     ReferenceType,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 
 
 Digest = str

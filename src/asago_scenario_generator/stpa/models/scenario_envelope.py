@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, model_validator
 
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 
 

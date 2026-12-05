@@ -17,15 +17,15 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.models.enriched_threat_set import (
     CoverageAnalysis,
     EnrichedThreatSet,
     StructuralThreat,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactorKind,
 )

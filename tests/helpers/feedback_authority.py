@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     FeedbackUpdateAuthority,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_context import (
     ScenarioGenerationContext,
 )

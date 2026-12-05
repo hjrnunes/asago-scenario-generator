@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from asago_scenario_generator.stpa.discriminating_condition import (
     DiscriminatingCondition,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.observation_contract import (
     FailureCall,
     SafeObservableOutcome,

@@ -16,7 +16,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactorKind,
     validate_causal_evidence_shape,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.scenario_prod.assembly import assemble_envelope
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,

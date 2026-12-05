@@ -72,7 +72,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
 )
 

@@ -11,10 +11,10 @@ from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
     TargetOperationReference,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.scenario_prod.context import (
     build_scenario_generation_context,
 )

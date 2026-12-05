@@ -8,7 +8,7 @@ Covers:
 from __future__ import annotations
 
 
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,

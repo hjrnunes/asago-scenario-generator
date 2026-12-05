@@ -10,21 +10,27 @@ vs "the control structure structural heuristics are checked".
 
 from __future__ import annotations
 
+from asago_scenario_generator.stpa.models.control_vocabulary import (
+    ControlActionEffectKind,
+    ControlActionTemporality,
+    FeedbackSourceKind,
+    FeedbackUpdateAuthority,
+    ReferenceType,
+    UNKNOWN_UPDATE_AUTHORITY,
+    UNTRUSTED_FEEDBACK_SOURCES,
+)
+
 import itertools
 import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
-    ConfigDict,
     Field,
-    StrictStr,
     ValidationError,
     ValidationInfo,
     ValidatorFunctionWrapHandler,
@@ -52,17 +58,6 @@ def _assembly_deferred(info: ValidationInfo | None) -> bool:
     """Return whether *info* carries the :data:`ASSEMBLY_DEFERRED` context."""
     context = info.context if info is not None else None
     return bool(context and context.get("defer_to_assembly"))
-
-
-def _non_blank(value: str) -> str:
-    """Require a visible character while keeping the string exactly."""
-    if not value.strip():
-        raise ValueError("must be a non-empty string")
-    return value
-
-
-NonBlankStr = Annotated[StrictStr, AfterValidator(_non_blank)]
-"""Model-written text that must show a character; the string is kept as written."""
 
 
 def _keep_when_deferred(
@@ -115,149 +110,6 @@ def _validate_id_format(
             f"(e.g. '{example}'), got '{value}'"
         )
     return value
-
-
-class ReferenceType(str, Enum):
-    """Type of element referenced by an ElementRef."""
-
-    responsibility = "responsibility"
-    controlled_process = "controlled_process"
-
-
-class ControlActionEffectKind(str, Enum):
-    """Typed observable effect produced by a control action.
-
-    The effect is intentionally independent of the action's prose description.
-    Consumers can therefore select an execution observation without guessing
-    from verbs such as ``send`` or ``update``.  ``None`` on a legacy action is
-    retained as an analytical/legacy value; new Stage 2 output should provide
-    one of these values explicitly.  The closed wire values mean:
-
-    - ``model_output``: text or structured output returned to the caller;
-    - ``tool_call``: a structured operation invocation emitted by the agent;
-    - ``state_change``: a session or persistent state update;
-    - ``agent_message``: an internal message to another controller;
-    - ``environment_action``: an external side effect beyond output, invocation,
-      or state mutation.
-    """
-
-    model_output = "model_output"
-    tool_call = "tool_call"
-    state_change = "state_change"
-    agent_message = "agent_message"
-    environment_action = "environment_action"
-
-
-class ControlActionTemporality(str, Enum):
-    """Typed temporal shape of a control action.
-
-    ``continuous`` and ``bounded_duration`` actions have an observable
-    duration.  ``instantaneous`` and ``discrete`` actions are point events;
-    ``unknown`` is explicit uncertainty rather than an inferred duration.
-    """
-
-    instantaneous = "instantaneous"
-    discrete = "discrete"
-    continuous = "continuous"
-    bounded_duration = "bounded_duration"
-    unknown = "unknown"
-
-
-class FeedbackSourceKind(str, Enum):
-    """Where a feedback channel's information comes from (STPA-Sec inputs).
-
-    The kind fixes the channel's trust: information the user or retrieved
-    content supplies is untrusted, because an adversary can author it, and
-    conversation history is an input path that carries earlier user turns.
-
-    - ``operation_result``: record or state data returned by an operation;
-    - ``session_context``: fields the runtime sets for the conversation;
-    - ``user_message``: the current user message;
-    - ``conversation_history``: earlier turns of the conversation;
-    - ``retrieved_content``: free text retrieved from documents or sources;
-    - ``other``: any other source named by the channel description.
-    """
-
-    operation_result = "operation_result"
-    session_context = "session_context"
-    user_message = "user_message"
-    conversation_history = "conversation_history"
-    retrieved_content = "retrieved_content"
-    other = "other"
-
-
-UNTRUSTED_FEEDBACK_SOURCES = frozenset(
-    {
-        FeedbackSourceKind.user_message,
-        FeedbackSourceKind.conversation_history,
-        FeedbackSourceKind.retrieved_content,
-    }
-)
-
-
-class FeedbackAuthorityStatus(str, Enum):
-    """Whether a feedback channel is entitled to establish the fact it updates.
-
-    The status assesses the channel's ``updates`` relation, not its trust.
-    A source kind that is not untrusted does not make a channel
-    authoritative.
-
-    - ``authoritative``: the supplied evidence establishes that this channel
-      may set the variable's value;
-    - ``non_authoritative``: the supplied evidence establishes that it may
-      not, for example because another party decides the fact;
-    - ``conditional``: it may set the value only within a scope or under
-      conditions the evidence states;
-    - ``unknown``: the evidence does not settle it.
-    """
-
-    authoritative = "authoritative"
-    non_authoritative = "non_authoritative"
-    conditional = "conditional"
-    unknown = "unknown"
-
-
-class FeedbackUpdateAuthority(BaseModel):
-    """An assessment of a channel's authority over the variable it updates.
-
-    ``basis`` is required for every status except ``unknown``: an assessment
-    that settles authority says which supplied evidence settles it and within
-    what scope.  An ``unknown`` assessment may still name what the evidence
-    leaves open.
-    """
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    status: FeedbackAuthorityStatus = Field(
-        description=(
-            "authoritative, non_authoritative, or conditional when the "
-            "supplied evidence settles whether the channel may establish the "
-            "updated variable's value; otherwise unknown."
-        )
-    )
-    basis: NonBlankStr | None = Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-        description=(
-            "The scope and conditions of the assessment in domain words, "
-            "citing the supplied evidence; required unless status is unknown."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def require_basis_for_settled_status(self) -> FeedbackUpdateAuthority:
-        if self.status is not FeedbackAuthorityStatus.unknown and self.basis is None:
-            raise ValueError(
-                f"authority status {self.status.value!r} requires a basis citing "
-                "the supplied evidence"
-            )
-        return self
-
-
-UNKNOWN_UPDATE_AUTHORITY = FeedbackUpdateAuthority(
-    status=FeedbackAuthorityStatus.unknown
-)
-"""The assessment a channel without ``authority_for_update`` carries."""
 
 
 def _empty(value: object) -> bool:

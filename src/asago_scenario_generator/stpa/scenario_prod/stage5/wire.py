@@ -20,7 +20,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     ProcessModelVariable,
     validate_causal_evidence_shape,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     FeedbackUpdateAuthority,
 )
 from asago_scenario_generator.stpa.models.semantic_conditions import (

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 import yaml
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionEffectKind,
 )
 from asago_scenario_generator.stpa.scenario_prod.condition_family import (

@@ -8,11 +8,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICAEnumeration,
-    ICASlot,
-    UCAType,
-)
+from asago_scenario_generator.stpa.models.ica_enumeration import ICAEnumeration, ICASlot
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from tests.stpa.helpers import (
     make_ica,
     make_ica_slot,
