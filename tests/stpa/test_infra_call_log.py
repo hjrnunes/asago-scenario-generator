@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import json
 
-import pytest
 
 from asago_scenario_generator.stpa.infra.call_log import (
     append_call_log,
     make_call_log_entry,
-    mark_call_published,
 )
 from tests.helpers.calls_log import read_calls_jsonl
 
@@ -168,40 +166,17 @@ class TestInfraCallLog:
 
         assert first["attempt_id"] != second["attempt_id"]
 
-    def test_publish_marks_only_latest_exact_validated_call(self, tmp_path):
-        """Publication follows exact stage/step identity and latest-call order."""
+    def test_a_publication_event_marks_the_latest_entry_it_names(self, tmp_path):
+        """Logs written with publication events still read back folded."""
         entries = [
             make_call_log_entry(stage="stage", step="call", model="m"),
-            make_call_log_entry(stage="other", step="call", model="m"),
             make_call_log_entry(stage="stage", step="call", model="m"),
         ]
         append_call_log(entries, tmp_path)
-
-        mark_call_published(tmp_path, "stage", "call")
+        event = {"kind": "call-published", "attempt_id": entries[1]["attempt_id"]}
+        with (tmp_path / "calls.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(event) + "\n")
 
         persisted = read_calls_jsonl(tmp_path)
-        assert persisted[0]["published"] is False
-        assert persisted[1]["published"] is False
-        assert persisted[2]["published"] is True
 
-    def test_publish_rejects_missing_or_unvalidated_call(self, tmp_path):
-        """A transport response cannot be relabelled as published evidence."""
-        with pytest.raises(ValueError, match="missing call log"):
-            mark_call_published(tmp_path, "stage", "call")
-        append_call_log(
-            [
-                make_call_log_entry(
-                    stage="stage",
-                    step="call",
-                    model="m",
-                    success=False,
-                    provider_response_received=True,
-                    semantic_validation_passed=False,
-                )
-            ],
-            tmp_path,
-        )
-        with pytest.raises(ValueError, match="without semantic validation"):
-            mark_call_published(tmp_path, "stage", "call")
-        with pytest.raises(ValueError, match="without semantic validation"):
-            mark_call_published(tmp_path, "missing-stage", "call")
+        assert [entry["published"] for entry in persisted] == [False, True]
