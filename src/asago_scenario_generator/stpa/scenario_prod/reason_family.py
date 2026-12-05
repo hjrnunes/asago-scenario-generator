@@ -116,9 +116,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    control_action_context_rows,
-)
 
 from .condition_index import record_field_label
 
@@ -613,67 +610,6 @@ def hinted_families(
     labels = set(choice.field_labels)
     cited = [family for family in of_kind if set(family.field_paths) & labels]
     return cited or of_kind
-
-
-def ica_reasons(enumeration: Any, control_structure: Any) -> dict[str, IcaReason]:
-    """Return each ICA's reason and cited row, keyed by ICA ID.
-
-    The reason is the ICA's ``deviation``, else its ICA text. An ICA with a
-    ``context_row`` has a row: its values are the ICA's
-    ``process_model_context``, else that row of its control action's context
-    table; each variable's description and evidence come from the
-    controller's process model. An ICA that cites no row ID (even one with a
-    process-model context), or a row that table does not hold, has no row.
-    """
-    reasons: dict[str, IcaReason] = {}
-    for slot in enumeration.slots:
-        parts = _process_model_parts(control_structure, slot.control_action)
-        rows: dict[str, tuple[tuple[str, str], ...]] | None = None
-        for ica in slot.icas:
-            # A process-model context alone cites no row.
-            assignments: tuple[tuple[str, str], ...] | None = None
-            if ica.context_row is not None and ica.process_model_context:
-                assignments = _ordered(ica.process_model_context, parts)
-            elif ica.context_row is not None:
-                if rows is None:
-                    rows = {
-                        row.row_id: row.assignments
-                        for row in control_action_context_rows(
-                            control_structure, slot.control_action
-                        )
-                    }
-                assignments = rows.get(ica.context_row)
-            row = (
-                CitedContextRow(
-                    row_id=ica.context_row,
-                    variables=tuple(
-                        _variable(pm_id, value, parts) for pm_id, value in assignments
-                    ),
-                )
-                if assignments
-                else None
-            )
-            reasons[ica.ica_id] = IcaReason(
-                reason=ica.deviation or ica.ica_text, row=row
-            )
-    return reasons
-
-
-def _process_model_parts(control_structure: Any, action_id: str) -> Mapping[str, Any]:
-    """Return the process-model parts of the controller declaring the action."""
-    for responsibility in control_structure.responsibilities:
-        if any(action.ca_id == action_id for action in responsibility.control_actions):
-            return {part.pm_id: part for part in responsibility.process_model_parts}
-    return {}
-
-
-def _ordered(
-    context: Mapping[str, str], parts: Mapping[str, Any]
-) -> tuple[tuple[str, str], ...]:
-    """Order a process-model context like its controller's variables."""
-    known = [(pm_id, context[pm_id]) for pm_id in parts if pm_id in context]
-    extra = [(pm_id, value) for pm_id, value in context.items() if pm_id not in parts]
-    return (*known, *extra)
 
 
 def _variable(pm_id: str, value: str, parts: Mapping[str, Any]) -> ContextVariable:
@@ -1300,7 +1236,6 @@ __all__ = [
     "ReasonRule",
     "choose_reason_family",
     "hinted_families",
-    "ica_reasons",
     "reason_terms",
     "reason_variable",
 ]

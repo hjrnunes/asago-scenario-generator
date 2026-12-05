@@ -9,18 +9,6 @@ from typing import Any
 
 import yaml
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlAction,
-    ControlStructure,
-    ProcessModelPart,
-    Responsibility,
-)
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICA,
-    ICAEnumeration,
-    ICASlot,
-    UCAType,
-)
 from asago_scenario_generator.stpa.models.scenario_spec import (
     ScenarioSpec,
     ThreatSource,
@@ -34,7 +22,6 @@ from asago_scenario_generator.stpa.scenario_prod.stage5.cross_scenario import (
     CrossScenarioCheck,
     CrossScenarioPair,
     check_cross_scenario_conflicts,
-    ica_process_model_contexts,
     publishable_specs,
     write_cross_scenario_check,
 )
@@ -503,63 +490,6 @@ def test_withdrawn_candidate_is_unpublished_with_the_conflict_as_reason(
     record = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert record == check.model_dump(mode="json")
     assert record["schema_version"] == "cross-scenario-conflicts-v1"
-
-
-def test_ica_contexts_come_from_the_ica_or_its_cited_row() -> None:
-    structure = ControlStructure(
-        responsibilities=[
-            Responsibility(
-                resp_id="RESP-1",
-                description="Controller",
-                process_model_parts=[
-                    ProcessModelPart(
-                        pm_id="PM-1-1",
-                        description="Identity",
-                        values=["unverified", "verified"],
-                    )
-                ],
-                control_actions=[
-                    ControlAction(
-                        ca_id="CA-1-1",
-                        description="Action",
-                        process_model_refs=["PM-1-1"],
-                    )
-                ],
-            )
-        ]
-    )
-
-    def ica(index: int, **values: Any) -> ICA:
-        return ICA(
-            ica_id=f"RESP-1:CA-1-1:INCORRECT:{index}",
-            ica_text="Unsafe control action",
-            hazardous_context="Context",
-            loss_scenario="Scenario",
-            **values,
-        )
-
-    enumeration = ICAEnumeration(
-        slots=[
-            ICASlot(
-                slot_id="RESP-1:CA-1-1:INCORRECT",
-                responsibility="RESP-1",
-                control_action="CA-1-1",
-                uca_type=UCAType.incorrect,
-                is_na=False,
-                icas=[
-                    ica(1, context_row="CA-1-1:ctx-2"),
-                    ica(2, process_model_context={"PM-1-1": "unverified"}),
-                    ica(3, context_row="CA-1-1:ctx-9"),
-                    ica(4),
-                ],
-            )
-        ]
-    )
-
-    assert ica_process_model_contexts(enumeration, structure) == {
-        "RESP-1:CA-1-1:INCORRECT:1": {"PM-1-1": "verified"},
-        "RESP-1:CA-1-1:INCORRECT:2": {"PM-1-1": "unverified"},
-    }
 
 
 def test_the_check_and_the_vector_generator_share_one_evaluator() -> None:

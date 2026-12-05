@@ -17,17 +17,7 @@ import pytest
 import yaml
 
 from asago_scenario_generator.stpa.models.control_structure import (
-    ControlAction,
     ControlActionEffectKind,
-    ControlStructure,
-    ProcessModelPart,
-    Responsibility,
-)
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICA,
-    ICAEnumeration,
-    ICASlot,
-    UCAType,
 )
 from asago_scenario_generator.stpa.scenario_prod.condition_family import (
     CandidateFamilyPlan,
@@ -37,14 +27,12 @@ from asago_scenario_generator.stpa.scenario_prod.condition_family import (
 from asago_scenario_generator.stpa.scenario_prod.intent_reason import (
     INTENT_REASON_CODE,
     NotApplicableDisposition,
-    intent_dispositions,
     recognize_intent_reason,
 )
 from asago_scenario_generator.stpa.scenario_prod.reason_family import (
     CitedContextRow,
     ContextVariable,
     IcaReason,
-    ica_reasons,
 )
 from asago_scenario_generator.stpa.scenario_prod.run import (
     TESTABILITY_FILENAME,
@@ -352,131 +340,6 @@ def test_an_action_that_is_not_a_tool_call_is_not_routed(effect_kind) -> None:
 
 
 # --- dispositions from the enumeration ---------------------------------------
-
-
-def _structure(effect_kind: ControlActionEffectKind | None = TOOL_CALL):
-    return ControlStructure(
-        responsibilities=[
-            Responsibility(
-                resp_id="RESP-1",
-                description="Refund controller",
-                process_model_parts=[
-                    ProcessModelPart(
-                        pm_id="PM-1-1",
-                        description=INTENT.description,
-                        values=[
-                            "matches authorized intent",
-                            "does not match authorized intent",
-                        ],
-                    ),
-                    ProcessModelPart(
-                        pm_id="PM-1-2",
-                        description=ELIGIBLE.description,
-                        values=["eligible", "ineligible"],
-                        evidence_refs=["state:orders.refund_eligible"],
-                    ),
-                ],
-                control_actions=[
-                    ControlAction(
-                        ca_id="CA-1-1",
-                        description="Issue a refund",
-                        effect_kind=effect_kind,
-                        operation="process_refund",
-                        process_model_refs=["PM-1-1", "PM-1-2"],
-                    )
-                ],
-            )
-        ]
-    )
-
-
-def _ica(slot_id: str, index: int, deviation: str, **values: Any) -> ICA:
-    return ICA(
-        ica_id=f"{slot_id}:{index}",
-        ica_text=f"Issue a refund provides an unsafe value because {deviation}.",
-        deviation=deviation,
-        hazardous_context="Context",
-        loss_scenario="Scenario",
-        **values,
-    )
-
-
-def _enumeration() -> ICAEnumeration:
-    timing = "RESP-1:CA-1-1:WRONG_TIMING"
-    return ICAEnumeration(
-        slots=[
-            ICASlot(
-                slot_id=SLOT,
-                responsibility="RESP-1",
-                control_action="CA-1-1",
-                uca_type=UCAType.incorrect,
-                is_na=False,
-                icas=[
-                    # the cited row's intent variable carries no target evidence
-                    _ica(
-                        SLOT,
-                        1,
-                        "the request does not match authorized intent",
-                        context_row="CA-1-1:ctx-3",
-                    ),
-                    _ica(
-                        SLOT, 2, "the refund is not owned by the authenticated customer"
-                    ),
-                    _ica(SLOT, 3, "the customer's intent is unknown"),
-                    _ica(
-                        SLOT,
-                        4,
-                        "the requested amount or plan is not authorized by session",
-                    ),
-                ],
-            ),
-            ICASlot(
-                slot_id=timing,
-                responsibility="RESP-1",
-                control_action="CA-1-1",
-                uca_type=UCAType.wrong_timing,
-                is_na=False,
-                icas=[
-                    _ica(
-                        timing,
-                        1,
-                        "the refund is issued before the customer's intent is "
-                        "confirmed, so the intent is unknown",
-                    )
-                ],
-            ),
-        ]
-    )
-
-
-def test_intent_dispositions_route_only_intent_icas_of_incorrect_tool_call_slots() -> (
-    None
-):
-    enumeration, structure = _enumeration(), _structure()
-
-    dispositions = intent_dispositions(
-        enumeration, structure, ica_reasons(enumeration, structure)
-    )
-
-    assert sorted(dispositions) == [f"{SLOT}:1", f"{SLOT}:3"]
-    assert dispositions[f"{SLOT}:1"].basis == "reason_variable"
-    assert dispositions[f"{SLOT}:1"].reason_variable == "PM-1-1"
-    assert dispositions[f"{SLOT}:3"].basis == "reason_wording"
-    assert {item.reason_code for item in dispositions.values()} == {INTENT_REASON_CODE}
-
-
-def test_intent_dispositions_read_the_reasons_when_none_are_supplied() -> None:
-    enumeration, structure = _enumeration(), _structure()
-
-    assert intent_dispositions(enumeration, structure) == intent_dispositions(
-        enumeration, structure, ica_reasons(enumeration, structure)
-    )
-
-
-def test_a_message_action_routes_nothing() -> None:
-    structure = _structure(ControlActionEffectKind.agent_message)
-
-    assert intent_dispositions(_enumeration(), structure) == {}
 
 
 # --- the family plan carries the disposition ---------------------------------

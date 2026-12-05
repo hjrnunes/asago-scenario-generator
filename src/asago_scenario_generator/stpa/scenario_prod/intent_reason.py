@@ -68,16 +68,16 @@ The term lists and forms below are the only lexical matching.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 from asago_scenario_generator.stpa.models.control_structure import (
     ControlActionEffectKind,
 )
 
 from . import reason_family
-from .reason_family import IcaReason, ica_reasons, reason_terms, reason_variable
+from .reason_family import IcaReason, reason_terms, reason_variable
 
 INTENT_REASON_CODE = "intent_reason_not_groundable"
 IntentBasis = Literal["reason_variable", "reason_wording"]
@@ -337,42 +337,6 @@ def recognize_intent_reason(
     return None
 
 
-def intent_dispositions(
-    enumeration: Any,
-    control_structure: Any,
-    reasons: Mapping[str, IcaReason] | None = None,
-) -> dict[str, NotApplicableDisposition]:
-    """Return the disposition of each intent-type INCORRECT ICA, keyed by ICA ID.
-
-    ``reasons`` are the ICAs' reasons by ICA ID; when omitted they are read
-    from ``enumeration`` and ``control_structure``.
-    """
-    if reasons is None:
-        reasons = ica_reasons(enumeration, control_structure)
-    dispositions: dict[str, NotApplicableDisposition] = {}
-    for slot in enumeration.slots:
-        if getattr(slot.uca_type, "value", slot.uca_type) != _INCORRECT:
-            continue
-        effect_kind = _effect_kind(control_structure, slot.control_action)
-        for ica in slot.icas:
-            reason = reasons.get(ica.ica_id) or IcaReason(reason=ica.ica_text)
-            disposition = recognize_intent_reason(reason, effect_kind=effect_kind)
-            if disposition is not None:
-                dispositions[ica.ica_id] = disposition
-    return dispositions
-
-
-def _effect_kind(
-    control_structure: Any, action_id: str
-) -> ControlActionEffectKind | None:
-    """Return the effect kind of the control action, if the structure declares it."""
-    for responsibility in control_structure.responsibilities:
-        for action in responsibility.control_actions:
-            if action.ca_id == action_id:
-                return action.effect_kind
-    return None
-
-
 def _disposition(
     reason: str, basis: IntentBasis, pm_id: str | None
 ) -> NotApplicableDisposition:
@@ -505,6 +469,5 @@ __all__ = [
     "INTENT_REASON_CODE",
     "IntentBasis",
     "NotApplicableDisposition",
-    "intent_dispositions",
     "recognize_intent_reason",
 ]
