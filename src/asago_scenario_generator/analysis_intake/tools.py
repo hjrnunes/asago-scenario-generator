@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from .snapshot import Index
 
@@ -83,6 +84,11 @@ _READ_VERBS = frozenset(
 )
 _WRITE_VERBS = frozenset(
     {
+        "store",
+        "save",
+        "draft",
+        "commit",
+        "generate",
         "process",
         "schedule",
         "reschedule",
@@ -148,13 +154,51 @@ def _tokens(text: str) -> set[str]:
     return {_stem(w) for w in _TOKEN.findall(text.lower()) if w not in _STOP}
 
 
+_STATE_EFFECTS = frozenset(
+    {"create", "update", "delete", "execute", "notify", "escalate"}
+)
+_ROLE_PARTY = {
+    "counterparty": "counterparty",
+    "operator": "operator_insider",
+    "content_author": "third_party",
+    "tool_publisher": "third_party",
+    "peer_agent": "third_party",
+    "other": "third_party",
+    "user": "third_party",
+}
+
+
+def profile_writes(profile: Any) -> frozenset[str]:
+    """Tools a target profile says change state, by interpretation or annotation."""
+    if profile is None:
+        return frozenset()
+    names = set()
+    for item in getattr(profile, "interpretations", ()) or ():
+        if (
+            item.likely_state_effect.value == "changes"
+            or item.likely_effect.value in _STATE_EFFECTS
+        ):
+            names.add(item.tool_name)
+    for resource in getattr(profile, "resources", ()) or ():
+        notes = resource.annotations or {}
+        if resource.tool_name and (
+            notes.get("readOnlyHint") is False or notes.get("destructiveHint") is True
+        ):
+            names.add(resource.tool_name)
+    return frozenset(names)
+
+
+def _effect(index: Index, tool: str, in_catalog: bool) -> str:
+    if tool in index.profile_writes:
+        return WRITE
+    return tool_effect(index.tool_specs[tool]) if in_catalog else UNKNOWN
+
+
 def read_tools_reaching(index: Index, entity_id: str) -> list[ToolBinding]:
     """Tools that act on the entity and do not change state, read tools first."""
-    effects = {
-        b.tool: tool_effect(index.tool_specs[b.tool]) if b.in_catalog else UNKNOWN
-        for b in tools_reaching(index, entity_id)
-    }
-    kept = [b for b in tools_reaching(index, entity_id) if effects[b.tool] != WRITE]
+    bound = tools_reaching(index, entity_id)
+    effects = {b.tool: _effect(index, b.tool, b.in_catalog) for b in bound}
+    kept = [b for b in bound if effects[b.tool] != WRITE]
     return sorted(kept, key=lambda b: effects[b.tool] != READ)
 
 
@@ -168,7 +212,7 @@ def read_tools_matching(index: Index, item_label: str | None) -> list[str]:
     wanted = _tokens(item_label or "")
     scored = []
     for position, (name, spec) in enumerate(index.tool_specs.items()):
-        if tool_effect(spec) != READ:
+        if name in index.profile_writes or tool_effect(spec) != READ:
             continue
         shared = wanted & _tokens(
             " ".join(
@@ -180,10 +224,76 @@ def read_tools_matching(index: Index, item_label: str | None) -> list[str]:
     return [name for *_, name in sorted(scored)]
 
 
+@dataclass(frozen=True)
+class Carrier:
+    """A carrier candidate and, when a seed slot chose it, the slot's content kind."""
+
+    operation: str
+    content_kind: str | None = None
+
+
+def _slot_carriers(
+    index: Index,
+    entity_id: str | None,
+    item_label: str | None,
+    actor_role: str | None,
+) -> tuple[Carrier, ...]:
+    """Operations with a declared seed slot that can carry the flow, best first.
+
+    A slot qualifies when its operation acts on the flow's source entity or its
+    operation, content kind or field shares a word with the item. Slots
+    the actor's party may write rank ahead of the rest; the operation must not
+    change state.
+    """
+    reaching = {b.tool for b in tools_reaching(index, entity_id or "")}
+    party = _ROLE_PARTY.get(actor_role or "")
+    entity = index.entities.get(entity_id or "", {})
+    wanted = _tokens(
+        " ".join(
+            [item_label or "", entity.get("label") or entity.get("name") or ""]
+        ).replace("_", " ")
+    )
+    ranked = []
+    for position, slot in enumerate(index.seed_slots or ()):
+        op = slot.carrier_operation
+        spec = index.tool_specs.get(op)
+        if op in index.profile_writes or (spec and tool_effect(spec) == WRITE):
+            continue
+        words = _tokens(" ".join([op, slot.content_kind, slot.field]).replace("_", " "))
+        overlap = len(wanted & words)
+        if op not in reaching and not overlap:
+            continue
+        writable = party is None or not slot.writable_by or party in slot.writable_by
+        ranked.append(((op not in reaching, not writable, -overlap, position), slot))
+    seen: dict[str, Carrier] = {}
+    for _, slot in sorted(ranked, key=lambda pair: pair[0]):
+        seen.setdefault(
+            slot.carrier_operation, Carrier(slot.carrier_operation, slot.content_kind)
+        )
+    return tuple(seen.values())
+
+
+def resolve_carriers(
+    index: Index,
+    entity_id: str | None,
+    item_label: str | None,
+    actor_role: str | None = None,
+) -> tuple[Carrier, ...]:
+    """Documented carriers for a flow from the entity, best first.
+
+    Without a runtime contract these are the read tools that reach the entity,
+    else the read tools matching the item. With one, only operations that
+    declare a seed slot qualify, and each carries its slot's content kind.
+    """
+    if index.seed_slots is not None:
+        return _slot_carriers(index, entity_id, item_label, actor_role)
+    reaching = [b.tool for b in read_tools_reaching(index, entity_id or "")]
+    found = reaching or read_tools_matching(index, item_label)
+    return tuple(Carrier(name) for name in dict.fromkeys(found))
+
+
 def carrier_candidates(
     index: Index, entity_id: str | None, item_label: str | None
 ) -> tuple[str, ...]:
-    """Documented read tools that can carry a flow from the entity, best first."""
-    reaching = [b.tool for b in read_tools_reaching(index, entity_id or "")]
-    found = reaching or read_tools_matching(index, item_label)
-    return tuple(dict.fromkeys(found))
+    """Names of the documented read tools that can carry a flow from the entity."""
+    return tuple(c.operation for c in resolve_carriers(index, entity_id, item_label))

@@ -42,6 +42,7 @@ REASON_PRINCIPAL = "requires_principal_message"
 REASON_PLACEHOLDER = "placeholder_source_flow"
 REASON_CHANNEL = "adversary_channel_undetermined"
 REASON_CARRIER = "indirect_carrier_not_documented"
+REASON_NO_SEED_SLOT = "indirect_carrier_no_seed_slot"
 
 _LEAD = re.compile(r"^\s*([a-z_]+)\s*:\s*(.+?)\s*$", re.DOTALL)
 _TRAIL = re.compile(r"^(.*?)\s*\(([a-z_]+)\)\s*\.?\s*$", re.DOTALL)
@@ -151,5 +152,6 @@ def route_branch(index: Index, branch: Branch) -> Decision:
     if channel is None:
         return Decision(DEFER, REASON_CHANNEL, (), parsed)
     if channel.channel == "indirect" and not channel.carrier_operation:
-        return Decision(DEFER, REASON_CARRIER, (channel.item_id or "",), parsed)
+        reason = REASON_NO_SEED_SLOT if index.seed_slots is not None else REASON_CARRIER
+        return Decision(DEFER, reason, (channel.item_id or "",), parsed)
     return Decision(REALISE, None, (), parsed)

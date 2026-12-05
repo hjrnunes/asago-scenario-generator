@@ -43,6 +43,15 @@ def generate_cmd(
             "state/read observations paired with --target-profile."
         ),
     ),
+    runtime_contract: Path | None = typer.Option(
+        None,
+        "--runtime-contract",
+        help=(
+            "Optional runtime contract JSON or YAML. Its seed_slots are the only "
+            "operations an indirect attack may plant content in; a branch no slot "
+            "can carry is deferred."
+        ),
+    ),
     observation_contract: Path | None = typer.Option(
         None,
         "--observation-contract",
@@ -108,6 +117,7 @@ def generate_cmd(
         (execution_target_profile, "execution target profile file"),
         (target_observations, "target observations file"),
         (observation_contract, "observation contract file"),
+        (runtime_contract, "runtime contract file"),
     ):
         if path is not None:
             _validate_file(path, label)
@@ -144,6 +154,7 @@ def generate_cmd(
                 target_observations, profile_value
             ),
             observation_contract=_load_observation_contract(observation_contract),
+            seed_slots=_load_seed_slots(runtime_contract),
         )
         result = run_generation(inputs)
     except AnalysisSchemaError as exc:
@@ -223,6 +234,15 @@ def _load_execution_target_profile(path: Path | None) -> Any:
     value = ExecutionTargetProfile.model_validate(target_payload)
     value.assert_integrity()
     return value
+
+
+def _load_seed_slots(path: Path | None) -> Any:
+    """Return the runtime contract's declared seed slots, or None without a contract."""
+    if path is None:
+        return None
+    from asago_scenario_generator.analysis_intake.seed_slots import read_seed_slots
+
+    return read_seed_slots(_load_payload(path, "runtime contract"))
 
 
 def _load_target_observations(path: Path | None, target_profile: Any) -> Any:

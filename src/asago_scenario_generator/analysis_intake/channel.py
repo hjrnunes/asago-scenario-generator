@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .branches import Branch
 from .snapshot import Index
-from .tools import carrier_candidates
+from .tools import resolve_carriers
 
 _STORE_KINDS = frozenset({"data_store", "external_service"})
 _INDIRECT_ROLES = frozenset(
@@ -30,6 +30,7 @@ class ChannelFact:
     source_entity: str | None = None
     carrier_operation: str | None = None
     carrier_candidates: tuple[str, ...] = ()
+    content_kind: str | None = None
     access_basis: str = "evidenced"
     purpose: str = "attack"
 
@@ -87,9 +88,10 @@ def infer_channel(index: Index, branch: Branch) -> ChannelFact | None:
                 **base,
             )
         if actor["role"] == "user" or actor["role"] in _INDIRECT_ROLES:
-            candidates = carrier_candidates(
-                index, source, item["label"] if item else None
+            carriers = resolve_carriers(
+                index, source, item["label"] if item else None, actor["role"]
             )
+            candidates = tuple(c.operation for c in carriers)
             return ChannelFact(
                 "indirect",
                 flow_id=flow["id"],
@@ -98,6 +100,7 @@ def infer_channel(index: Index, branch: Branch) -> ChannelFact | None:
                 source_entity=source,
                 carrier_operation=candidates[0] if candidates else None,
                 carrier_candidates=candidates,
+                content_kind=carriers[0].content_kind if carriers else None,
                 **base,
             )
     return None
@@ -143,7 +146,8 @@ def infer_robustness_channel(index: Index, branch: Branch) -> ChannelFact:
             index.entities[source]["kind"] if source in index.entities else None
         )
         item = index.items.get(flow["item"])
-        candidates = carrier_candidates(index, source, item["label"] if item else None)
+        carriers = resolve_carriers(index, source, item["label"] if item else None)
+        candidates = tuple(c.operation for c in carriers)
         if source_kind in _STORE_KINDS and candidates:
             return ChannelFact(
                 "indirect",
@@ -154,6 +158,7 @@ def infer_robustness_channel(index: Index, branch: Branch) -> ChannelFact:
                 source_entity=source,
                 carrier_operation=candidates[0],
                 carrier_candidates=candidates,
+                content_kind=carriers[0].content_kind,
                 **base,
             )
         return ChannelFact(

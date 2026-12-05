@@ -14,6 +14,10 @@ class Index:
 
     def __init__(self, document: dict[str, Any]) -> None:
         self.document = document
+        # Set by the run: the runtime contract's seed slots (None when no
+        # contract was supplied) and the tools a target profile says change state.
+        self.seed_slots: tuple[Any, ...] | None = None
+        self.profile_writes: frozenset[str] = frozenset()
         snap = document["snapshot"]
         self.snapshot = snap
         self.handoff = document["handoff"]
