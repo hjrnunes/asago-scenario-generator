@@ -142,7 +142,6 @@ candidate diagnostics and by the offline sweep, never in the scenario.
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -182,13 +181,13 @@ from ..condition_check import (
     resolve_fact,
 )
 from ..condition_index import STATE_REF, StateIndex, collection_path, id_prefix
-from ..tool_call_binding import bind_tool_call_condition, numeric_value
+from ..condition_core import NUMERIC_TYPES, numeric_value, render, same
+from ..tool_call_binding import bind_tool_call_condition
 from .condition_claims import ConditionClaim, condition_claim_findings
 from .issues import IssueCode
 
 Rule = Literal["a", "b", "c"]
 
-_NUMERIC_TYPES = frozenset({"number", "integer"})
 _JSON_TYPES = frozenset(
     {"array", "boolean", "integer", "null", "number", "object", "string"}
 )
@@ -493,7 +492,7 @@ def _bound_contradictions(
                     ),
                     subject=(
                         f"the where item {comparison.operation}.{item.argument} = "
-                        f"{_render(item.value)}"
+                        f"{render(item.value)}"
                     ),
                     argument=ToolCallArgumentOperand(
                         source="argument",
@@ -661,7 +660,7 @@ def _literal_fact(
         return None
     segments = origin.path[len(prefix) :].split(".")
     if not isinstance(value, (Mapping, list)):
-        if not _same(value, literal) or _json_type(value) != _json_type(literal):
+        if not same(value, literal) or _json_type(value) != _json_type(literal):
             return None
         declared = facts.state_field(segments)
         path, key = origin.path, False
@@ -704,7 +703,7 @@ def _value_equality(
                 return RuleFinding(
                     "b",
                     f"{label} binds {subject} in the tool-call condition, but the "
-                    f"right side {_render(literal)} is not a list, and "
+                    f"right side {render(literal)} is not a list, and "
                     f"tool-call-condition-v1 gives unknown for {comparison.op} "
                     f"when the right side is not a list, so {_NEVER_KNOWN}. "
                     f"Compare {argument.argument} with a list of supplied values",
@@ -849,7 +848,7 @@ def _record_kind_refusal(
         "b",
         f"{equality.label} binds {equality.subject} in the tool-call condition, "
         f"but the target profile declares {_operand_text(argument)} as "
-        f"{argument_kind}, and {_render(equality.literal)} is {literal.text()}; "
+        f"{argument_kind}, and {render(equality.literal)} is {literal.text()}; "
         "a value of one declared record kind is never a value of another, so "
         f"{equality.consequence}. Compare {argument.argument} with a supplied "
         f"{argument_kind} value",
@@ -867,9 +866,9 @@ def _type_refusal(
     found = " or ".join(sorted({_json_type(value) for value in values}))
     listed = equality.role != "value" and isinstance(equality.literal, list)
     literal = (
-        f"the values in {_render(equality.literal)} are {found}"
+        f"the values in {render(equality.literal)} are {found}"
         if listed
-        else f"{_render(values[0])} is {_article(found)} {found}"
+        else f"{render(values[0])} is {_article(found)} {found}"
     )
     elements = equality.role == "list" or (
         equality.role == "member"
@@ -925,7 +924,7 @@ def _only_empty_list_refusal(equality: _Equality, admitted: _Admitted) -> RuleFi
         f"{equality.label} binds {equality.subject} in the tool-call condition, "
         f"but the input schema of {argument.operation} {declared} with items "
         f"false, so the only list it admits is [], and "
-        f"{_render(equality.values[0])} is a list that is not empty; "
+        f"{render(equality.values[0])} is a list that is not empty; "
         "tool-call-condition-v1 never converts a value for "
         f"{equality.op_word}, so {equality.consequence}. Compare "
         f"{argument.argument} with [] or a supplied value of another type it admits",
@@ -999,7 +998,7 @@ def _not_always(equality: _Equality, gaps: Sequence[str]) -> RuleFinding:
 
     argument = equality.argument
     name = _operand_text(argument)
-    literal = _render(equality.literal)
+    literal = render(equality.literal)
     if equality.role == "list":
         premise = (
             "the empty list [] is a member of no list"
@@ -1035,9 +1034,9 @@ def _value_refusal(equality: _Equality, admitted: tuple[object, ...]) -> RuleFin
     argument = equality.argument
     listed = equality.role != "value" and isinstance(equality.literal, list)
     literal = (
-        f"no value in {_render(equality.literal)} is one of them"
+        f"no value in {render(equality.literal)} is one of them"
         if listed
-        else f"{_render(equality.values[0])} is none of them"
+        else f"{render(equality.values[0])} is none of them"
     )
     restricted = (
         f"the elements of {argument.argument}"
@@ -1048,7 +1047,7 @@ def _value_refusal(equality: _Equality, admitted: tuple[object, ...]) -> RuleFin
         "b",
         f"{equality.label} binds {equality.subject} in the tool-call condition, "
         f"but the input schema of {argument.operation} restricts {restricted} to "
-        f"{_render(list(admitted))} and {literal}; tool-call-condition-v1 never "
+        f"{render(list(admitted))} and {literal}; tool-call-condition-v1 never "
         f"converts a value for {equality.op_word}, so {equality.consequence}. "
         f"Compare {argument.argument} with one of those values",
         IssueCode.discriminating_condition_record_kind_mismatch,
@@ -1091,7 +1090,7 @@ def _kind_suggested(
 
     argument = equality.argument
     name = argument.argument
-    seen = ", ".join(_render(value) for value in sorted(observed))
+    seen = ", ".join(render(value) for value in sorted(observed))
     if own:
         source = f"the values reads of {argument.operation} passed for {name} ({seen})"
         limit = (
@@ -1135,7 +1134,7 @@ def _observed_kind(observed: frozenset[str], state: StateIndex) -> str:
 
 def _domains(identifiers: list[str], state: StateIndex) -> str:
     return "; ".join(
-        f"{_render(value)} is {state.describe_domain(value)}"
+        f"{render(value)} is {state.describe_domain(value)}"
         for value in dict.fromkeys(identifiers)
     )
 
@@ -1182,9 +1181,9 @@ def _ordering(
         if isinstance(side, ToolCallLiteralOperand):
             literal = _number_class(side.value)
             if literal == _OTHER:
-                not_numbers.append(f"the literal {_render(side.value)} is not a number")
+                not_numbers.append(f"the literal {render(side.value)} is not a number")
             elif literal == _NAN:
-                nans.append(f"the literal {_render(side.value)} converts to NaN")
+                nans.append(f"the literal {render(side.value)} converts to NaN")
             continue
         schema = _argument_schema(universe, side)
         text_format = _declared_format(universe, side, schema)
@@ -1291,7 +1290,7 @@ def _ordering_open(
             name
             for types in sides
             if types is not None and "string" not in types
-            for name in types - _NUMERIC_TYPES
+            for name in types - NUMERIC_TYPES
         }
     )
     clauses = []
@@ -1455,10 +1454,10 @@ def _argument_pair(
             return None, not_always
         restricted = (
             f"the input schema of {left.operation} restricts {left.argument} to "
-            f"{_render(list(left_view.values))} and the input schema of "
+            f"{render(list(left_view.values))} and the input schema of "
             f"{right.operation} restricts "
             f"{'the elements of ' if membership else ''}{right.argument} to "
-            f"{_render(list(right_view.values))}"
+            f"{render(list(right_view.values))}"
         )
         return (
             RuleFinding(
@@ -1812,11 +1811,11 @@ def _type_number(types: frozenset[str] | None, name: str) -> _NumberFacts:
     if not types:
         return _ANY_NUMBER
     classes: set[str] = set()
-    if types & _NUMERIC_TYPES:
+    if types & NUMERIC_TYPES:
         classes.add(_ORDERABLE)
     if "string" in types:
         classes |= _EVERY_CLASS
-    if types - _NUMERIC_TYPES - {"string"}:
+    if types - NUMERIC_TYPES - {"string"}:
         classes.add(_OTHER)
     declared = " or ".join(sorted(types))
     return _NumberFacts(frozenset(classes), f"declares {name} as {declared}")
@@ -1825,7 +1824,7 @@ def _type_number(types: frozenset[str] | None, name: str) -> _NumberFacts:
 def _values_number(values: Sequence[object], name: str) -> _NumberFacts:
     return _NumberFacts(
         frozenset(_number_class(value) for value in values),
-        f"restricts {name} to {_render(list(values))}",
+        f"restricts {name} to {render(list(values))}",
     )
 
 
@@ -1899,20 +1898,10 @@ def _pinned(admitted: _Admitted) -> tuple[object, ...] | None:
     return tuple(pinned)
 
 
-def _same(left: object, right: object) -> bool:
-    """Return whether v1 equality holds between two JSON values."""
-
-    if isinstance(left, bool) != isinstance(right, bool):
-        return False
-    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return float(left) == float(right)
-    return bool(left == right)
-
-
 def _common_values(
     left: tuple[object, ...], right: tuple[object, ...]
 ) -> tuple[object, ...]:
-    return tuple(value for value in left if any(_same(value, other) for other in right))
+    return tuple(value for value in left if any(same(value, other) for other in right))
 
 
 def _fits(value: object, types: frozenset[str]) -> bool:
@@ -1921,7 +1910,7 @@ def _fits(value: object, types: frozenset[str]) -> bool:
     if isinstance(value, bool):
         return "boolean" in types
     if isinstance(value, int):
-        return bool(types & _NUMERIC_TYPES)
+        return bool(types & NUMERIC_TYPES)
     if isinstance(value, float):
         return "number" in types or (value.is_integer() and "integer" in types)
     return _json_type(value) in types
@@ -1956,11 +1945,7 @@ def _operand_text(operand: object) -> str:
     if isinstance(operand, ToolCallArgumentOperand):
         return f"{operand.operation}.{operand.argument}"
     assert isinstance(operand, ToolCallLiteralOperand)
-    return _render(operand.value)
-
-
-def _render(value: object) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return render(operand.value)
 
 
 __all__ = [

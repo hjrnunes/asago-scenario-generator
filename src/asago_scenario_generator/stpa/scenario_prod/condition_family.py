@@ -44,7 +44,6 @@ carries its not-applicable disposition and no hint.
 from __future__ import annotations
 
 import itertools
-import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -65,6 +64,7 @@ from asago_scenario_generator.stpa.models.target_subject_model import (
 )
 
 from .intent_reason import NotApplicableDisposition
+from .condition_core import NUMERIC_TYPES, is_number, render
 from .condition_index import (
     STATE_REF,
     StateIndex,
@@ -94,7 +94,6 @@ CONDITION_FAMILIES_FILENAME = "condition-families.yaml"
 CONDITION_FAMILIES_SCHEMA_VERSION = "condition-families-v1"
 
 _READ_EFFECTS = frozenset({"read", "observe"})
-_NUMERIC_TYPES = frozenset({"number", "integer"})
 _KEY_TYPES = frozenset({"string"})
 _ID_SUFFIX = "_id"
 # Keeps the hint short inside the tight Stage 5 prompt budget.
@@ -409,7 +408,7 @@ def _is_key_argument(schema: object) -> bool:
 
 def _is_numeric_argument(schema: object) -> bool:
     types = _schema_types(schema)
-    return bool(types) and types <= _NUMERIC_TYPES
+    return bool(types) and types <= NUMERIC_TYPES
 
 
 def _bind_arguments(
@@ -492,14 +491,10 @@ def _state_view(state: StateIndex) -> _StateView:
     )
 
 
-def _render(value: object) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False)
-
-
 def _grouped(pairs: Iterable[tuple[object, str]]) -> tuple[FamilyCandidate, ...]:
     groups: dict[str, list[str]] = {}
     for value, path in pairs:
-        groups.setdefault(_render(value), []).append(path)
+        groups.setdefault(render(value), []).append(path)
     return tuple(
         FamilyCandidate(value, tuple(sorted(paths)))
         for value, paths in sorted(groups.items())
@@ -652,7 +647,7 @@ def _subject_key_family(
         "subject",
         (),
         tuple(
-            FamilyCandidate(_render(key), (record_path(binding.domain, key),))
+            FamilyCandidate(render(key), (record_path(binding.domain, key),))
             for key in others
         ),
         view,
@@ -687,17 +682,13 @@ def _flag_families(
     return families
 
 
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 def _numeric_fields(state: StateIndex, collection: str) -> list[str]:
     records = state.records[collection]
     return [
         record_field_label(collection, name)
         for name in _field_names(records)
         if (values := _field_values(records, name))
-        and all(_is_number(v) for v in values.values())
+        and all(is_number(v) for v in values.values())
     ]
 
 
