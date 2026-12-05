@@ -20,7 +20,6 @@ from pydantic import BaseModel, ValidationError
 from asago_scenario_generator.stpa.infra.provider_record import (
     CallIdentity,
     call_identity,
-    is_provider_failure,
     provider_requests_of,
 )
 from asago_scenario_generator.stpa.infra.transport_retry import (
@@ -820,28 +819,6 @@ class CallOutcome(Generic[_T]):
     attempt_id: str | None = None
 
 
-class ProviderCallError(ValueError):
-    """A failed call whose cause was the provider or transport, not the reply.
-
-    The client has already made the only retry such a failure earns, so a
-    caller that re-asks after an invalid reply does not re-ask after this.
-    It is a ``ValueError`` so every handler of a failed call still sees it.
-    """
-
-
-def call_failure(outcome: CallOutcome[Any], default: str) -> ValueError:
-    """Return the error for a failed *outcome*, typed by its cause.
-
-    A provider or transport failure gives a :class:`ProviderCallError`;
-    any other failure a plain ``ValueError``.  Both carry the outcome's
-    error text, or *default* when it has none.
-    """
-    message = outcome.error or default
-    if is_provider_failure(outcome.failure):
-        return ProviderCallError(message)
-    return ValueError(message)
-
-
 @dataclass
 class RequestTally:
     """The requests dispatched inside one :func:`count_requests` scope."""
@@ -1430,10 +1407,3 @@ def _terminal_error_code(
     if provider_response_received:
         return "provider_semantic_validation_failure"
     return "provider_call_failure"
-
-
-def is_provider_contract_failure(error: BaseException | None) -> bool:
-    """Tell whether the call log records *error* as ``provider_contract_failure``."""
-    return error is not None and (
-        _terminal_error_code(error) == "provider_contract_failure"
-    )

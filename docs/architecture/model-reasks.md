@@ -42,9 +42,8 @@ An error that reaches the attempt this way is a provider or transport
 failure: a timeout, a 4xx (a 429 included, after any fallback), a 5xx after
 the transport retry, or a connection error, from the SDK or as a built-in
 `TimeoutError` or `ConnectionError`. `is_provider_failure`
-(`infra/provider_record.py`, also exported by `infra/llm_helpers.py`)
-recognizes it, and the routing and governance adapters raise it as
-`ProviderCallError`. Each error record in `provider-calls.jsonl` keeps this
+(`infra/provider_record.py`)
+recognizes it. Each error record in `provider-calls.jsonl` keeps this
 category as `provider_failure`, and a replay raises the rebuilt error with
 it, so a replay re-asks exactly where the live run did. A malformed
 response body that the SDK could not decode is not a provider failure; it

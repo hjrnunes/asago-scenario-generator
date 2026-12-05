@@ -193,18 +193,6 @@ class PromptBudgetExceeded(PromptContractError):
         )
 
 
-def is_prompt_budget_exceeded(error: BaseException | None) -> bool:
-    """Tell whether a failure is, or was caused by, a prompt-budget rejection.
-
-    The adapter's own preflight raises the budget failure itself; a rejection
-    inside the provider call reaches the caller as the failure's cause.
-    """
-    return error is not None and (
-        isinstance(error, PromptBudgetExceeded)
-        or isinstance(error.__cause__, PromptBudgetExceeded)
-    )
-
-
 @dataclass(frozen=True)
 class PromptAudit:
     """Deterministic evidence recorded for one rendered prompt."""
@@ -658,77 +646,6 @@ def _budget_error(
     )
 
 
-def _controlled_budget_value(controls: Any, configured: Any, name: str) -> Any:
-    """Read a budget value from stage controls, then from a configured budget."""
-    value = getattr(controls, name, None)
-    if value is None and isinstance(configured, PromptBudget):
-        value = getattr(configured, name)
-    return value
-
-
-def _client_budget_value(client: Any, value: Any, *names: str) -> Any:
-    """Fall back to the first client attribute among *names* while *value* is unset."""
-    for name in names:
-        if value is not None or client is None:
-            break
-        value = getattr(client, name, None)
-    return value
-
-
-def resolve_adapter_prompt_budget(
-    adapter: Any,
-    controls: Any,
-    *,
-    maximum_completion_tokens: int,
-) -> PromptBudget | None:
-    """Resolve one adapter's budget from its configured budget and client."""
-    configured = getattr(adapter, "prompt_budget", None)
-    return resolve_prompt_budget(
-        getattr(adapter, "llm_client", None),
-        controls,
-        configured,
-        maximum_completion_tokens=maximum_completion_tokens,
-    )
-
-
-def resolve_prompt_budget(
-    client: Any,
-    controls: Any,
-    configured: Any,
-    *,
-    maximum_completion_tokens: int,
-) -> PromptBudget | None:
-    """Resolve one provider stage's context budget from controls, settings, or client.
-
-    Each value comes from the stage controls, then the configured
-    ``PromptBudget``, then the client.  A smaller controlled completion limit
-    lowers the stage's reservation.  Routing, slot filling, and the obligation
-    provider share these rules so they cannot drift, while accepting ``Any``
-    keeps this infrastructure leaf independent of stage-specific control
-    models.
-    """
-    context_window = _controlled_budget_value(controls, configured, "context_window")
-    context_window = _client_budget_value(
-        client, context_window, "context_window", "model_context_window"
-    )
-    if context_window is None:
-        return None
-    safety_margin = _client_budget_value(
-        client,
-        _controlled_budget_value(controls, configured, "safety_margin"),
-        "safety_margin",
-    )
-    configured_completion = getattr(controls, "maximum_completion_tokens", None)
-    return PromptBudget(
-        context_window=int(context_window),
-        maximum_completion_tokens=min(
-            maximum_completion_tokens,
-            configured_completion or maximum_completion_tokens,
-        ),
-        safety_margin=safety_margin,
-    )
-
-
 def audit_prompt_contract(
     *,
     stage: str,
@@ -850,8 +767,5 @@ __all__ = [
     "audit_prompt_contract",
     "enforce_prompt_audit",
     "estimate_prompt_tokens",
-    "is_prompt_budget_exceeded",
     "prohibited_view_field_errors",
-    "resolve_adapter_prompt_budget",
-    "resolve_prompt_budget",
 ]
