@@ -30,6 +30,9 @@ from asago_scenario_generator.stpa.tool_call_condition import (
     ToolCallConditionStatus,
 )
 from asago_contracts_core.condition_eval import evaluate_condition
+from asago_scenario_generator.stpa.scenario_prod.run_outcomes import (
+    CandidateOutcomeBuilder,
+)
 from tests.helpers.sp3_run import _make_ets, _setup_mock_client
 from tests.helpers.stpa_builders import make_cs, make_loss_analysis
 
@@ -471,8 +474,8 @@ def test_withdrawn_candidate_is_unpublished_with_the_conflict_as_reason(
     specs = [_spec("SCN-001"), _spec("SCN-002")]
     check = _withdrawing("SCN-002", "SCN-001")
     builders = [
-        run_module._CandidateOutcomeBuilder("SCN-001", "RESP-1:CA-1-1:INCORRECT", "x"),
-        run_module._CandidateOutcomeBuilder("SCN-002", "RESP-1:CA-1-1:INCORRECT", "y"),
+        CandidateOutcomeBuilder("SCN-001", "RESP-1:CA-1-1:INCORRECT", "x"),
+        CandidateOutcomeBuilder("SCN-002", "RESP-1:CA-1-1:INCORRECT", "y"),
     ]
     run_module._withdraw_conflicting_candidates(check, builders)
     path = write_cross_scenario_check(tmp_path, check)

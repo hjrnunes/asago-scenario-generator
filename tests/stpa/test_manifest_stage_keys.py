@@ -18,9 +18,9 @@ import yaml
 from asago_scenario_generator.stpa.models.run_identity import (
     ExecutionRunIdentity,
 )
+from asago_scenario_generator.stpa.scenario_prod.run_manifest import PreservedStageKeys
 from asago_scenario_generator.stpa.scenario_prod.run import (
     _preserved_stage_keys,
-    _PreservedStageKeys,
     _stage_1a_gate_statuses,
     _write_manifest,
 )
@@ -200,7 +200,7 @@ def test_unreadable_prior_manifest_preserves_nothing(tmp_path, manifest_text):
     """A prior manifest without a readable stage summary contributes no keys."""
     (tmp_path / "run-manifest.yaml").write_text(manifest_text, encoding="utf-8")
 
-    assert _preserved_stage_keys(tmp_path) == _PreservedStageKeys()
+    assert _preserved_stage_keys(tmp_path) == PreservedStageKeys()
 
 
 def test_malformed_stage_records_are_dropped_field_by_field(tmp_path):
@@ -214,7 +214,7 @@ def test_malformed_stage_records_are_dropped_field_by_field(tmp_path):
         },
     )
 
-    assert _preserved_stage_keys(tmp_path) == _PreservedStageKeys()
+    assert _preserved_stage_keys(tmp_path) == PreservedStageKeys()
 
 
 def test_pinned_hash_must_be_a_string_in_a_hash_mapping(tmp_path):

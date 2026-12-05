@@ -45,10 +45,15 @@ from asago_scenario_generator.stpa.scenario_prod.deduplication import (
     deduplicate_scenario_specs,
 )
 from asago_scenario_generator.stpa.scenario_prod.run import (
-    _candidate_outcome_builders,
-    _select_scenario_context,
     _write_condition_families,
 )
+from asago_scenario_generator.stpa.scenario_prod.run_decisions import (
+    select_scenario_context,
+)
+from asago_scenario_generator.stpa.scenario_prod.run_outcomes import (
+    candidate_outcome_builders,
+)
+
 from asago_scenario_generator.stpa.scenario_prod.target_observations import (
     TargetObservation,
     TargetObservationSnapshot,
@@ -486,7 +491,7 @@ def test_expansion_keeps_scenario_numbering_contiguous() -> None:
         lambda action: _SIX if action == "CA-1-1" else (),
         reasons=_reasons(("RESP-1:CA-1-1:INCORRECT:1", "the actor is unauthorized")),
     )
-    builders = _candidate_outcome_builders(list(plan.threats))
+    builders = candidate_outcome_builders(list(plan.threats))
 
     assert len(builders) == len(plan.threats) == len(plan.candidates) == 4
     assert [builder.scenario_id for builder in builders] == [
@@ -517,8 +522,8 @@ def test_scenario_id_context_wins_over_the_ica_context() -> None:
     threat = _Threat("RESP-1:CA-1-1:INCORRECT", "RESP-1:CA-1-1:INCORRECT:1")
     by_scenario, by_ica = object(), object()
     supplied = {"SCN-002": by_scenario, threat.ica_id: by_ica}
-    assert _select_scenario_context(threat, None, None, 1, supplied) is by_scenario
-    assert _select_scenario_context(threat, None, None, 0, supplied) is by_ica
+    assert select_scenario_context(threat, None, None, 1, supplied) is by_scenario
+    assert select_scenario_context(threat, None, None, 0, supplied) is by_ica
 
 
 def _ownership_condition(record: str = "W-2") -> DiscriminatingCondition:
@@ -637,7 +642,7 @@ def test_sidecar_records_hint_capped_families_and_honoured(tmp_path) -> None:
         threats, lambda action: families, reasons=reasons, cap=1
     )
     plans = (*plan.candidates, CandidateFamilyPlan())
-    builders = _candidate_outcome_builders(
+    builders = candidate_outcome_builders(
         [*plan.threats, _Threat("RESP-1:CA-1-1:NOT_PROVIDED", "x")]
     )
     spec = _scenario("SCN-001").model_copy(

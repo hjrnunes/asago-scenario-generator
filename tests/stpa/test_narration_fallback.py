@@ -59,11 +59,14 @@ from asago_scenario_generator.stpa.scenario_prod.presentation import (
     render_scenario_presentation,
 )
 from asago_scenario_generator.stpa.scenario_prod.run import (
-    _CandidateOutcomeBuilder,
     _narrate,
-    _record_fallback_omissions,
-    _run_stage6_for_spec,
 )
+from asago_scenario_generator.stpa.scenario_prod.run_outcomes import (
+    CandidateOutcomeBuilder,
+    record_fallback_omissions,
+)
+from asago_scenario_generator.stpa.scenario_prod.run_stage6 import render_envelope
+
 from tests.stpa.sp1_helpers import MockLLMClient
 from tests.stpa.test_narration import adversarial, everyday, valid_reply
 
@@ -703,9 +706,7 @@ def test_the_full_handoff_states_the_failure_in_plain_words(
     client.set_response_for(NarrationReply, [ONE_SENTENCE, ONE_SENTENCE])
 
     published = _narrate(_inputs(client, tmp_path), [spec])
-    handoff = build_scenario_handoff(
-        _run_stage6_for_spec(spec, published[spec.scenario_id])
-    )
+    handoff = build_scenario_handoff(render_envelope(spec, published[spec.scenario_id]))
 
     assert f"The unsafe outcome is that {stated}." in handoff.narrative
     payload = handoff.model_dump(mode="json")
@@ -730,7 +731,7 @@ def test_a_part_left_out_is_recorded_in_the_report_handoff_and_diagnostics(
     assert entry["fallback_narrative"] == published[spec.scenario_id].text
     assert entry["fallback_omitted"] == ["failure"]
     assert entry["fallback_commentary"] == []
-    envelope = _run_stage6_for_spec(spec, published[spec.scenario_id])
+    envelope = render_envelope(spec, published[spec.scenario_id])
     assert envelope.narrative_omitted == ("failure",)
     fact = build_scenario_handoff(envelope).sourced_facts[-1]
     assert fact == narrative_fallback_fact(("failure",))
@@ -738,10 +739,10 @@ def test_a_part_left_out_is_recorded_in_the_report_handoff_and_diagnostics(
         " It does not fully state the failure: code could not write all of it "
         "in plain words."
     )
-    builder = _CandidateOutcomeBuilder(
+    builder = CandidateOutcomeBuilder(
         scenario_id=spec.scenario_id, ica_slot_id="slot", ica_id=None
     )
-    _record_fallback_omissions(published, [builder])
+    record_fallback_omissions(published, [builder])
     assert builder.diagnostics == [
         "the fallback narrative does not fully state the failure: no plain "
         "clause states all of it"
@@ -801,7 +802,7 @@ def test_a_narration_rejected_twice_publishes_the_marked_fallback_in_the_handoff
     assert sidecar_entry["fallback_narrative"] == plain
     assert sidecar_entry["fallback_omitted"] == []
 
-    envelope = _run_stage6_for_spec(spec, published[spec.scenario_id])
+    envelope = render_envelope(spec, published[spec.scenario_id])
     assert envelope.narrative_fallback
     handoff = build_scenario_handoff(envelope)
     assert handoff.narrative == plain
@@ -835,12 +836,12 @@ def test_an_accepted_narration_publishes_the_model_paragraph_unmarked(
     assert len(client.calls) == 1
     paragraph = " ".join(sentence["text"] for sentence in reply["sentences"])
     assert published == {spec.scenario_id: PublishedNarrative(paragraph)}
-    envelope = _run_stage6_for_spec(spec, published[spec.scenario_id])
+    envelope = render_envelope(spec, published[spec.scenario_id])
     assert not envelope.narrative_fallback
     handoff = build_scenario_handoff(envelope)
     assert handoff.narrative == paragraph
     assert NARRATIVE_FALLBACK_FACT not in handoff.sourced_facts
     assert (
         NARRATIVE_FALLBACK_FACT
-        not in build_scenario_handoff(_run_stage6_for_spec(spec)).sourced_facts
+        not in build_scenario_handoff(render_envelope(spec)).sourced_facts
     )

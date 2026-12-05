@@ -37,7 +37,7 @@ from asago_scenario_generator.stpa.scenario_prod.condition_check import (
     build_condition_universe,
 )
 from asago_scenario_generator.stpa.scenario_prod import condition_check
-from asago_scenario_generator.stpa.scenario_prod import run
+from asago_scenario_generator.stpa.scenario_prod import run_stage5 as run
 from asago_scenario_generator.stpa.scenario_prod.run import SP3CandidateStatus
 from asago_scenario_generator.stpa.scenario_prod.stage5 import (
     condition_contradictions,
