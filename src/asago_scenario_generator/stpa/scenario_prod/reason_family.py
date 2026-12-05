@@ -112,9 +112,9 @@ lookup.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 
 from .condition_index import record_field_label
@@ -610,16 +610,6 @@ def hinted_families(
     labels = set(choice.field_labels)
     cited = [family for family in of_kind if set(family.field_paths) & labels]
     return cited or of_kind
-
-
-def _variable(pm_id: str, value: str, parts: Mapping[str, Any]) -> ContextVariable:
-    part = parts.get(pm_id)
-    return ContextVariable(
-        pm_id=pm_id,
-        description=part.description if part is not None else None,
-        value=value,
-        evidence_refs=tuple(part.evidence_refs) if part is not None else (),
-    )
 
 
 def _reads_session(variable: ContextVariable | None) -> bool:

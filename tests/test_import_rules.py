@@ -339,6 +339,7 @@ SCENARIO_PROD_LAYERS: dict[str, int] = {
     # Discriminating-condition resolution depends only on models and the
     # target-observation snapshot; its state index depends only on models.
     "condition_check": 0,
+    "condition_core": 0,
     "condition_index": 0,
     # Tool-call binding resolves fact operands through condition_check only.
     "tool_call_binding": 0,

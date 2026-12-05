@@ -51,6 +51,11 @@ from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionTargetProfile,
 )
 from asago_scenario_generator.stpa.models.value_facts import TargetValueFacts
+from asago_scenario_generator.stpa.scenario_prod.condition_core import (
+    is_number,
+    render,
+    same,
+)
 from asago_scenario_generator.stpa.scenario_prod.condition_index import (
     StateIndex,
     collection_path,
@@ -728,10 +733,10 @@ def _self_comparison(
             comparison.op, value, literal, literal_left=literal_left
         ):
             return None
-        texts = [f"fact {path}", f"literal {_render(literal)}"]
+        texts = [f"fact {path}", f"literal {render(literal)}"]
         left_text, right_text = texts[::-1] if literal_left else texts
         claim = (
-            f"its own observed value {_render(value)}: {left_text} "
+            f"its own observed value {render(value)}: {left_text} "
             f"{comparison.op} {right_text} never holds"
         )
     else:
@@ -783,7 +788,7 @@ def _own_value_never_holds(
         if op in MEMBERSHIP_OPERATORS and isinstance(literal, list)
         else [literal]
     )
-    if not any(_same(value, item) for item in items):
+    if not any(same(value, item) for item in items):
         return False
     left, right = (literal, value) if literal_left else (value, literal)
     return _type_error(op, left, right) is None and not _compare(op, left, right)
@@ -937,7 +942,7 @@ def condition_fact_listing(fact_values: Mapping[str, object]) -> str:
         if isinstance(value, Mapping):
             lines.append(f"- {path}: object")
         elif isinstance(value, list):
-            rendered = _render(value)
+            rendered = render(value)
             if len(rendered) <= _LISTED_LIST_MAX_CHARS and all(
                 _is_scalar(item) for item in value
             ):
@@ -945,7 +950,7 @@ def condition_fact_listing(fact_values: Mapping[str, object]) -> str:
             else:
                 lines.append(f"- {path}: list with {len(value)} entries (not indexed)")
         else:
-            lines.append(f"- {path}: value {_render(value)}")
+            lines.append(f"- {path}: value {render(value)}")
     return "\n".join(lines) if lines else "- none"
 
 
@@ -985,7 +990,7 @@ def _record_value(values: dict[str, object], path: str, value: object) -> None:
     if (
         path in values
         and values[path] is not _AMBIGUOUS
-        and not _same(values[path], value)
+        and not same(values[path], value)
     ):
         values[path] = _AMBIGUOUS
     else:
@@ -1252,7 +1257,7 @@ def _kind_error(
     if values is None:
         return None
     domains = "; ".join(
-        f"{_render(value)} is {state.describe_domain(value)}"
+        f"{render(value)} is {state.describe_domain(value)}"
         for value in dict.fromkeys(values)
     )
     key_value = next(v for v in values if state.key_collections(v))
@@ -1277,17 +1282,17 @@ def _resolve_operand(
     """Return ``(resolved, value, description)`` for one operand."""
 
     if isinstance(operand, LiteralOperand):
-        return True, operand.value, f"literal {_render(operand.value)}"
+        return True, operand.value, f"literal {render(operand.value)}"
     if isinstance(operand, FactOperand):
         value = universe.fact_values[operand.path]
-        return True, value, f"fact {operand.path} = {_render(value)}"
+        return True, value, f"fact {operand.path} = {render(value)}"
     assert isinstance(operand, ArgumentOperand)
     key = (operand.operation, operand.argument)
     name = f"{operand.operation}.{operand.argument}"
     if key not in selected:
         return False, None, f"argument {name} is request-dependent"
     path, value = selected[key]
-    return True, value, f"argument {name} = {_render(value)} (from {path})"
+    return True, value, f"argument {name} = {render(value)} (from {path})"
 
 
 def _evaluate_value(
@@ -1364,7 +1369,7 @@ def _record_operand_error(
         return None
     located = state.record_of(fact.path)
     key_hint = (
-        f"the record's key as a literal ({_render(located[1])}) or "
+        f"the record's key as a literal ({render(located[1])}) or "
         if located is not None and record_path(*located) == fact.path
         else ""
     )
@@ -1398,10 +1403,6 @@ def _key_mapped_argument_hint(
     return ""
 
 
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 def _is_scalar(value: object) -> bool:
     return value is None or isinstance(value, (str, int, float, bool))
 
@@ -1410,7 +1411,7 @@ def _type_error(op: str, left: object, right: object) -> str | None:
     if not _is_scalar(left):
         return "the left operand is an object or list, not a value"
     if op in ORDERED_OPERATORS:
-        if not (_is_number(left) and _is_number(right)):
+        if not (is_number(left) and is_number(right)):
             return f"op {op} requires numeric operands"
         return None
     if op in MEMBERSHIP_OPERATORS:
@@ -1422,24 +1423,15 @@ def _type_error(op: str, left: object, right: object) -> str | None:
     return None
 
 
-def _same(left: object, right: object) -> bool:
-    # JSON distinguishes booleans from numbers; Python's True == 1 does not.
-    if isinstance(left, bool) or isinstance(right, bool):
-        return isinstance(left, bool) and isinstance(right, bool) and left == right
-    if _is_number(left) and _is_number(right):
-        return left == right
-    return type(left) is type(right) and left == right
-
-
 def _compare(op: str, left: object, right: object) -> bool:
     if op == "eq":
-        return _same(left, right)
+        return same(left, right)
     if op == "ne":
-        return not _same(left, right)
+        return not same(left, right)
     if op == "in":
-        return any(_same(left, item) for item in right)  # type: ignore[union-attr]
+        return any(same(left, item) for item in right)  # type: ignore[union-attr]
     if op == "not_in":
-        return not any(_same(left, item) for item in right)  # type: ignore[union-attr]
+        return not any(same(left, item) for item in right)  # type: ignore[union-attr]
     ordered = {
         "gt": lambda a, b: a > b,
         "ge": lambda a, b: a >= b,
@@ -1447,10 +1439,6 @@ def _compare(op: str, left: object, right: object) -> bool:
         "le": lambda a, b: a <= b,
     }
     return bool(ordered[op](left, right))
-
-
-def _render(value: object) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
 __all__ = [

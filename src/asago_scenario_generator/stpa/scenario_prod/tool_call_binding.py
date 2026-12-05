@@ -44,6 +44,10 @@ from asago_scenario_generator.stpa.discriminating_condition import (
 from asago_scenario_generator.stpa.models.target_subject_model import (
     resolve_session_subject,
 )
+from asago_scenario_generator.stpa.scenario_prod.condition_core import (
+    numeric_value,
+    same,
+)
 from asago_scenario_generator.stpa.scenario_prod.condition_check import resolve_fact
 from asago_scenario_generator.stpa.tool_call_condition import (
     REASON_BOUND,
@@ -1006,7 +1010,7 @@ def compare(op: str, left: Any, right: Any) -> Truth:
     if op in {"in", "not_in"}:
         return _membership(op, left, right)
     if op in {"eq", "ne"}:
-        return _equal(left, right) if op == "eq" else not _equal(left, right)
+        return same(left, right) if op == "eq" else not same(left, right)
     a, b = numeric_value(left), numeric_value(right)
     if a is None or b is None:
         return None
@@ -1017,33 +1021,8 @@ def _membership(op: str, left: Any, right: Any) -> Truth:
     if not isinstance(right, list):
         return None
     elements = left if isinstance(left, list) else [left]
-    member = any(
-        _equal(element, item) is True for element in elements for item in right
-    )
+    member = any(same(element, item) is True for element in elements for item in right)
     return member if op == "in" else not member
-
-
-def _equal(left: Any, right: Any) -> bool:
-    if isinstance(left, bool) != isinstance(right, bool):
-        return False
-    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return float(left) == float(right)
-    return bool(left == right)
-
-
-def numeric_value(value: Any) -> float | None:
-    """Return the number an ordering converts ``value`` to, or ``None``."""
-
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
-        try:
-            return float(value)
-        except ValueError:
-            return None
-    return None
 
 
 __all__ = [
