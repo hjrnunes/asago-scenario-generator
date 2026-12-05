@@ -52,7 +52,9 @@ uv run asago-scenario-generator generate \
 document is validated against the schema pinned inside the package
 (`src/asago_scenario_generator/analysis_intake/schema/`, with a `PIN.txt` that
 names the source and its SHA-256). Other options: `--target-profile`,
-`--target-observations`, `--observation-contract`, `--profile`,
+`--target-observations`, `--observation-contract`, `--runtime-contract` (its
+`seed_slots` limit indirect carriers; a branch no slot can carry is deferred
+as `indirect_carrier_no_seed_slot`), `--profile`,
 `--profiles-file`, `--max-workers`, `--replay-calls`, `--replay-fill`,
 `--live-stage` and `--max-live-requests`. Run `generate --help` for the current
 list.

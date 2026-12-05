@@ -37,7 +37,11 @@ from asago_scenario_generator.stpa.infra.provider_record import (
     ReplayFill,
     provider_call_session,
 )
-from asago_scenario_generator.stpa.models.attack_shape import ItemController
+from asago_scenario_generator.analysis_intake.tools import profile_writes
+from asago_scenario_generator.stpa.models.attack_shape import (
+    ContentKind,
+    ItemController,
+)
 from asago_scenario_generator.analysis_intake.catalog_profile import (
     CATALOG_INVENTORY_ASSUMPTION,
     catalog_profile,
@@ -76,6 +80,8 @@ class GenerateInputs:
     execution_target_profile: Any = None
     target_observations: Any = None
     observation_contract: Any = None
+    # The runtime contract's seed slots; None when no contract was supplied.
+    seed_slots: tuple[Any, ...] | None = None
 
 
 @dataclass
@@ -107,11 +113,19 @@ def _attack_channel(binding: Any) -> AttackChannelFact:
     )
 
 
+def _content_kind(value: str | None) -> ContentKind:
+    try:
+        return ContentKind(value) if value else ContentKind.OTHER
+    except ValueError:
+        return ContentKind.OTHER
+
+
 def _shape_locks(adapted: Adapted) -> dict[str, ShapeLock]:
     return {
         ica_id: ShapeLock(
             channel=binding.channel.channel,
             carrier_operation=binding.channel.carrier_operation,
+            content_kind=_content_kind(binding.channel.content_kind),
             controller=_CONTROLLER_BY_ROLE.get(
                 binding.channel.actor_role, ItemController.UNKNOWN
             ),
@@ -169,6 +183,8 @@ def run_generation(
         return GenerateResult(output_dir, ledger, REFUSED, refusal=refusal)
 
     index = Index(document)
+    index.seed_slots = inputs.seed_slots
+    index.profile_writes = profile_writes(inputs.execution_target_profile)
     intake = route_analysis(index)
     if not intake.realised:
         intake.finalize({})
