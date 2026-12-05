@@ -409,7 +409,7 @@ def test_functional_test_whose_write_fails_is_not_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failed functional-test write leaves no handoff and no count."""
-    from asago_scenario_generator.stpa.scenario_prod import run as run_module
+    from asago_scenario_generator.stpa.scenario_prod import run_stage6 as run_module
 
     def fail_write(*_args, **_kwargs):
         raise OSError("artifact sink unavailable")

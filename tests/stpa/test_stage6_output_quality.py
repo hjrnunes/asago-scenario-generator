@@ -33,9 +33,9 @@ from asago_scenario_generator.stpa.scenario_prod.assembly import assemble_envelo
 from asago_scenario_generator.stpa.scenario_prod.validators import (
     validate_loss_hazard_id_references,
 )
-from asago_scenario_generator.stpa.scenario_prod.run import (
-    _validate_envelope_stage7,
-    _envelope_gherkin_text,
+from asago_scenario_generator.stpa.scenario_prod.run_decisions import (
+    envelope_gherkin_text as _envelope_gherkin_text,
+    envelope_stage7_errors,
 )
 
 
@@ -274,8 +274,7 @@ class TestLossHazardIdValidationInStage7:
             ),
             gherkin_raw="Scenario: Test\n  But hazard H-99 occurs\n",
         )
-        errors: list[str] = []
-        _validate_envelope_stage7(envelope, la, errors)
+        errors = envelope_stage7_errors(envelope, la)
         assert any("H-99" in e for e in errors)
 
 

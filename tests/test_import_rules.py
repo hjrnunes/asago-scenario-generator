@@ -382,7 +382,13 @@ SCENARIO_PROD_LAYERS: dict[str, int] = {
     # The published handoff schema restates the handoff envelope's expressible
     # rules for readers that do not run Pydantic.
     "handoff_schema": 3,
-    "run": 3,
+    "run_outcomes": 0,
+    "run_manifest": 0,
+    "run_decisions": 2,
+    "run_inputs": 3,
+    "run_stage5": 4,
+    "run_stage6": 4,
+    "run": 5,
 }
 
 

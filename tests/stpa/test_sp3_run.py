@@ -442,7 +442,7 @@ class TestErrorPaths:
 
     def test_artifact_write_failure_is_publication_failed(self, monkeypatch, tmp_path):
         """A rendered candidate whose companion write fails is not published."""
-        from asago_scenario_generator.stpa.scenario_prod import run as run_module
+        from asago_scenario_generator.stpa.scenario_prod import run_stage6 as run_module
 
         client = _setup_mock_client(1)
 
@@ -470,7 +470,7 @@ class TestErrorPaths:
         self, monkeypatch, tmp_path
     ):
         """A failed adversarial write counts no handoff in the manifest."""
-        from asago_scenario_generator.stpa.scenario_prod import run as run_module
+        from asago_scenario_generator.stpa.scenario_prod import run_stage6 as run_module
 
         client = _setup_mock_client(1)
 
@@ -498,7 +498,7 @@ class TestErrorPaths:
 
     def test_adversarial_contract_rejection_is_not_counted(self, monkeypatch, tmp_path):
         """A handoff rejected by the handoff contract counts no handoff."""
-        from asago_scenario_generator.stpa.scenario_prod import run as run_module
+        from asago_scenario_generator.stpa.scenario_prod import run_stage6 as run_module
 
         def reject_handoff(*_args, **_kwargs):
             raise ValueError(
@@ -533,7 +533,7 @@ class TestErrorPaths:
         self, monkeypatch, tmp_path
     ):
         """With one failed write, the manifest counts the one handoff written."""
-        from asago_scenario_generator.stpa.scenario_prod import run as run_module
+        from asago_scenario_generator.stpa.scenario_prod import run_stage6 as run_module
 
         original = run_module._write_scenario_handoff_artifacts
 
