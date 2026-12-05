@@ -12,7 +12,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     CausalFactorKind,
 )
-from asago_scenario_generator.stpa.models.control_structure import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,
     DescribedElement,

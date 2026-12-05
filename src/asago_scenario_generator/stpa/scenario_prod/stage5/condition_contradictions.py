@@ -159,7 +159,7 @@ from asago_scenario_generator.stpa.discriminating_condition import (
     ObservedRecordSelection,
     ValueComparison,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.value_facts import DeclaredValue
 from asago_scenario_generator.stpa.observation_contract import (
     FailureCall,

@@ -14,16 +14,18 @@ from typing import Any
 
 from asago_scenario_generator.stpa.models.control_structure import (
     ControlAction,
-    ControlActionEffectKind,
-    ControlActionTemporality,
     ControlledProcess,
     ControlStructure,
     ElementRef,
     FeedbackChannel,
-    FeedbackSourceKind,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
+)
+from asago_scenario_generator.stpa.models.control_vocabulary import (
+    ControlActionEffectKind,
+    ControlActionTemporality,
+    FeedbackSourceKind,
+    ReferenceType,
 )
 from asago_scenario_generator.stpa.models.enriched_threat_set import (
     CoverageAnalysis,

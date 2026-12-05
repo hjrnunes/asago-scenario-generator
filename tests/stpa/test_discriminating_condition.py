@@ -23,7 +23,7 @@ from asago_scenario_generator.stpa.discriminating_condition import (
 from asago_scenario_generator.stpa.infra.prompt_preflight import (
     estimate_prompt_tokens,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.observation_contract import (
     default_observation_contract,
 )

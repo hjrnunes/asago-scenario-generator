@@ -364,6 +364,8 @@ STPA_MODEL_LAYERS: dict[str, int] = {
     # Declared value facts are a pydantic leaf; the target profile carries them.
     "value_facts": 0,
     "execution_classification": 0,
+    # Closed control-structure vocabularies are a pydantic leaf.
+    "control_vocabulary": 0,
     "causal_factor": 1,
     "loss_analysis": 1,
     "control_structure": 1,

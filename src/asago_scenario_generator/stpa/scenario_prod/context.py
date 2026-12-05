@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 
 from asago_scenario_generator.stpa.models.control_structure import (
-    ControlActionEffectKind,
     ControlStructure,
     CoordinationLink,
     coordination_process_model_owner,
+)
+from asago_scenario_generator.stpa.models.control_vocabulary import (
+    ControlActionEffectKind,
 )
 from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
 )
 from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,

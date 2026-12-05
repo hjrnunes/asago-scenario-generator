@@ -9,7 +9,10 @@ This is handled by the ``validate_against`` method.
 
 from __future__ import annotations
 
-from enum import Enum
+from asago_scenario_generator.stpa.models.control_vocabulary import (
+    UCAType,
+)
+
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
@@ -21,15 +24,6 @@ from asago_scenario_generator.stpa.models.control_structure import (
 if TYPE_CHECKING:
     from asago_scenario_generator.stpa.models.control_structure import ControlStructure
     from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
-
-
-class UCAType(str, Enum):
-    """Type of Unsafe Control Action."""
-
-    not_provided = "NOT_PROVIDED"
-    incorrect = "INCORRECT"
-    wrong_timing = "WRONG_TIMING"
-    wrong_duration = "WRONG_DURATION"
 
 
 class ICA(BaseModel):

@@ -11,7 +11,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionActionKind,
 )
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.control_vocabulary import (
     ControlActionTemporality,
 )
 from asago_scenario_generator.stpa.models.scenario_context import (

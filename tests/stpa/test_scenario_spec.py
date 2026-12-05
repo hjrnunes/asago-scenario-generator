@@ -14,10 +14,10 @@ from asago_scenario_generator.stpa.models.control_structure import (
     FeedbackChannel,
     ElementRef,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import (
     AttackerBDI,
     DefenderBDI,

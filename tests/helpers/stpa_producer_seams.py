@@ -7,7 +7,7 @@ from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactorKind,
 )
 from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import (
     AttackerBDI,
     DefenderBDI,
@@ -21,8 +21,8 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ControlStructure,
     ControlledProcess,
     ElementRef,
-    ReferenceType,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.scenario_prod.context import (
     build_scenario_generation_context,
 )

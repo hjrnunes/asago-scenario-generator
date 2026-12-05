@@ -9,9 +9,9 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ControlStructure,
     ElementRef,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.models.enriched_threat_set import StructuralThreat
 from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,

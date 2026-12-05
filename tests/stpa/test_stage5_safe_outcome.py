@@ -10,7 +10,7 @@ from asago_scenario_generator.stpa.observation_contract import (
     SafeObservableOutcome,
     default_observation_contract,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.scenario_prod.stage5.generate import (
     generate_bdi_for_context,
 )

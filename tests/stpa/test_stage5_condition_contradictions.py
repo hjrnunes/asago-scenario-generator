@@ -25,7 +25,7 @@ from asago_scenario_generator.stpa.discriminating_condition import (
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionTargetProfile,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.value_facts import TargetValueFacts
 from asago_scenario_generator.stpa.observation_contract import (
     FailureCall,

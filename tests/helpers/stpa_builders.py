@@ -16,9 +16,9 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 
 
 def make_cs(

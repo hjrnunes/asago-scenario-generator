@@ -29,15 +29,15 @@ from asago_scenario_generator.stpa.models.control_structure import (
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
 from asago_scenario_generator.stpa.models.ica_enumeration import (
     ICA,
     ICAEnumeration,
     ICASlot,
-    UCAType,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,
