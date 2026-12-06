@@ -133,6 +133,27 @@ def test_a_missing_call_keeps_a_derived_not_called_when_a_trigger_result_exists(
     }
 
 
+def test_an_indirect_missing_call_with_a_trigger_result_is_analytical_only() -> None:
+    routed = route_without_condition(
+        _routing_draft(MISSING_REFUND),
+        default_observation_contract(),
+        CHECK_FAILED,
+        **WRONG_TIMING_REFUND,
+        recorded_operations=("refund_payment", "lookup_order"),
+        trigger_operations=("lookup_order",),
+        indirect=True,
+    )
+
+    assert routed is not None
+    assert routed.route == "analytical_only"
+    assert routed.binding is None
+    assert any(
+        item.reason
+        == "condition_dropped_analytical_only:omission_preconditions_unseeded"
+        for item in routed.normalizations
+    )
+
+
 @pytest.mark.parametrize("trigger_operations", ((), ("refund_payment",)))
 def test_a_missing_call_without_another_operations_result_is_analytical_only(
     trigger_operations,

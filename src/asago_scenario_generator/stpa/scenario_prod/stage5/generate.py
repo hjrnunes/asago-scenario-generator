@@ -321,6 +321,10 @@ def _generate_semantics(
                 execution_target_profile, target_operation=target_operation
             ),
             trigger_operations=_supplied_read_operations(target_observations),
+            indirect=(
+                scenario_context.attack_channel is not None
+                and scenario_context.attack_channel.channel == "indirect"
+            ),
         )
         final, route, routing, binding = draft, None, (), None
         if routed is not None:

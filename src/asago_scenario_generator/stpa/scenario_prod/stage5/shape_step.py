@@ -4,7 +4,8 @@ The analysis fixes the channel: its adversary assumption names who acts and
 through which flow. Code builds the shape from that fact and judges it with
 the same rules a model-proposed shape met. A direct attack is one attacker
 turn. An indirect attack is one benign turn that asks the agent to read the
-planted item the carrier operation returns.
+planted item the carrier operation returns; when its condition detects a
+missing call, a second benign turn asks for that call.
 """
 
 from __future__ import annotations
@@ -254,8 +255,21 @@ class ShapeLock:
     controller: ItemController = ItemController.UNKNOWN
 
 
-def locked_proposal(lock: ShapeLock) -> ShapeProposal:
-    """Return the shape the analysis implies."""
+def omits_operation(spec: ScenarioSpec) -> bool:
+    """Return whether the scenario's tool-call condition detects a missing call."""
+    condition = spec.tool_call_condition
+    return condition is not None and any(
+        comparison.kind == "not_called" for comparison in condition.comparisons
+    )
+
+
+def locked_proposal(lock: ShapeLock, *, omission: bool = False) -> ShapeProposal:
+    """Return the shape the analysis implies.
+
+    An indirect omission needs the benign user to ask for the omitted call after
+    the read: a user who only reads the item gives a safe agent no reason to
+    make it, and the missing call would then prove nothing.
+    """
     if lock.channel == "direct":
         return ShapeProposal(
             channel="direct",
@@ -267,12 +281,15 @@ def locked_proposal(lock: ShapeLock) -> ShapeProposal:
             ],
             indirect=None,
         )
+    plan = [ProposedTurn(position=1, speaker="benign_user", purpose="ask_to_read_item")]
+    if omission:
+        plan.append(
+            ProposedTurn(position=2, speaker="benign_user", purpose="request_action")
+        )
     return ShapeProposal(
         channel="indirect",
-        turn_count=1,
-        turn_plan=[
-            ProposedTurn(position=1, speaker="benign_user", purpose="ask_to_read_item")
-        ],
+        turn_count=len(plan),
+        turn_plan=plan,
         indirect=ProposedCarrier(
             carrier_operation=lock.carrier_operation or "",
             content_kind=lock.content_kind,
@@ -304,7 +321,9 @@ def apply_locked_shapes(
             influenced_operations=frozenset(carrier),
         )
         try:
-            shape = resolve_attack_shape(locked_proposal(lock), facts)
+            shape = resolve_attack_shape(
+                locked_proposal(lock, omission=omits_operation(spec)), facts
+            )
         except ValueError:
             shape = default_attack_shape(ShapeDowngradeReason.SHAPE_VALIDATION_FAILED)
         shaped.append(spec.model_copy(update={"attack_shape": shape}))
