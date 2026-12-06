@@ -64,7 +64,12 @@ from .sources import (
 )
 from .condition_retry import earns_second_correction, request_second_correction
 from .prior_reply import without_unknown_operations
-from .condition_routing import condition_removal, route_without_condition
+from .condition_routing import (
+    condition_removal,
+    demote_to_analytical,
+    route_without_condition,
+)
+from .precondition_gate import context_gate_code
 from .records import (
     _write_stage5_normalization_record,
 )
@@ -276,19 +281,56 @@ def _generate_semantics(
         *,
         condition_required: bool = True,
         promote_failure_call: bool = True,
+        gate: bool = True,
     ) -> BaseModel:
-        check = _validate_normal_provider_payload(
+        def check_of(item: BaseModel, **options: bool) -> _NormalDraftCheck:
+            return _validate_normal_provider_payload(
+                item,
+                scenario_context,
+                content_surface,
+                observation_contract,
+                target_operation=target_operation,
+                execution_target_profile=execution_target_profile,
+                target_observations=target_observations,
+                condition_universe=condition_universe,
+                **options,
+            )
+
+        check = check_of(
             value,
-            scenario_context,
-            content_surface,
-            observation_contract,
-            target_operation=target_operation,
-            execution_target_profile=execution_target_profile,
-            target_observations=target_observations,
             condition_required=condition_required,
-            condition_universe=condition_universe,
             promote_failure_call=promote_failure_call,
         )
+        outcome = check.draft.unsafe_outcome
+        failure_call = getattr(outcome, "failure_call", None)
+        code = (
+            context_gate_code(
+                getattr(outcome, "context_preconditions", ()),
+                failure_kind=getattr(failure_call, "kind", None),
+                indirect=_is_indirect(scenario_context),
+            )
+            if gate
+            else None
+        )
+        routed = demote_to_analytical(check.draft, code) if code is not None else None
+        if routed is not None:
+            try:
+                gated = check_of(
+                    routed.draft, condition_required=False, promote_failure_call=False
+                )
+            except (TypeError, ValueError):
+                pass
+            else:
+                check = replace(
+                    gated,
+                    normalizations=(
+                        *check.normalizations,
+                        *routed.normalizations,
+                        *gated.normalizations,
+                    ),
+                    route=routed.route,
+                    condition_omitted_reason=_GATED_NOTE.format(code=code),
+                )
         checks.append(check)
         return check.draft
 
@@ -305,7 +347,7 @@ def _generate_semantics(
         Whichever draft publishes records the removal of
         ``original_condition``, the condition the reply returned.
         """
-        draft = validate(value, condition_required=False)
+        draft = validate(value, condition_required=False, gate=False)
         first = checks[-1]
         routed = route_without_condition(
             draft,
@@ -321,10 +363,8 @@ def _generate_semantics(
                 execution_target_profile, target_operation=target_operation
             ),
             trigger_operations=_supplied_read_operations(target_observations),
-            indirect=(
-                scenario_context.attack_channel is not None
-                and scenario_context.attack_channel.channel == "indirect"
-            ),
+            indirect=_is_indirect(scenario_context),
+            preconditions=getattr(draft.unsafe_outcome, "context_preconditions", ()),
         )
         final, route, routing, binding = draft, None, (), None
         if routed is not None:
@@ -695,6 +735,20 @@ def _condition_failure_code(issues: tuple[ValidationIssue, ...]) -> str:
         (item.value for item in CONDITION_FAILURE_CODES if item in raised),
         UNPARSED_CONDITION_CODE,
     )
+
+
+def _is_indirect(context: ScenarioGenerationContext) -> bool:
+    return (
+        context.attack_channel is not None
+        and context.attack_channel.channel == "indirect"
+    )
+
+
+_GATED_NOTE = (
+    "The hazardous context cannot be established in a run ({code}), so the "
+    "command_attempt claim is withdrawn and the scenario is published as "
+    "analytical_only."
+)
 
 
 def _supplied_read_operations(

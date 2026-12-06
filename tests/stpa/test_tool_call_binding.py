@@ -130,15 +130,32 @@ def test_not_called_alone_binds_with_an_empty_where() -> None:
 
 def test_selection_on_a_not_called_operation_scopes_every_such_comparison() -> None:
     scenario = handoff(
-        [not_called("lookup_order"), not_called("lookup_order"), not_called("other")],
+        [
+            not_called("lookup_order"),
+            not_called("other"),
+            not_called("lookup_order_copy"),
+        ],
         item("lookup_order", "order_id", "TARGET-STATE.orders.ORD-201"),
     )
     where = [{"argument": "order_id", "value": "ORD-201"}]
     assert spec(scenario) == {
         "comparisons": [
             {"kind": "not_called", "operation": "lookup_order", "where": where},
-            {"kind": "not_called", "operation": "lookup_order", "where": where},
             {"kind": "not_called", "operation": "other", "where": []},
+            {"kind": "not_called", "operation": "lookup_order_copy", "where": []},
+        ]
+    }
+
+
+def test_an_exact_duplicate_comparison_binds_once() -> None:
+    scenario = handoff(
+        [not_called("lookup_order"), not_called("lookup_order")],
+        item("lookup_order", "order_id", "TARGET-STATE.orders.ORD-201"),
+    )
+    where = [{"argument": "order_id", "value": "ORD-201"}]
+    assert spec(scenario) == {
+        "comparisons": [
+            {"kind": "not_called", "operation": "lookup_order", "where": where}
         ]
     }
 

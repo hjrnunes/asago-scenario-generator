@@ -22,6 +22,7 @@ makes it wrong, so the consumer could execute neither.
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -42,8 +43,14 @@ from ..tool_call_binding import (
     bind_missing_call,
 )
 from .condition_claims import ConditionClaim, not_called_inversion
+from .precondition_gate import (
+    OMISSION_UNSEEDED_CODE,
+    context_gate_code,
+    derived_omission_code,
+)
 from .records import Stage5Normalization
 from .validate import _replace_safe_outcome
+from .wire import ContextPreconditionDraft
 
 ConditionRoute = Literal["reply", "failure_call", "analytical_only"]
 
@@ -52,8 +59,6 @@ _MISSING_CALL = "missing_call"
 _INCORRECT_CALL = "incorrect_call"
 # The reason of the record of a condition derived from a missing call.
 MISSING_CALL_CONDITION_REASON = "missing_call_of_recorded_operation"
-# The failure code of an indirect omission whose trigger no supplied state seeds.
-OMISSION_UNSEEDED_CODE = "omission_preconditions_unseeded"
 # The reason of the record of a condition derived from a forbidden call.
 FORBIDDEN_CALL_CONDITION_REASON = "forbidden_call_of_recorded_operation"
 _CRITERION_FIELDS = (
@@ -74,6 +79,13 @@ _DEMOTION_NOTES: dict[ConditionRoute, str] = {
         "condition failed validation ({code}), so it has no condition to run on."
     ),
 }
+# The note on a criterion withdrawn because the hazardous context cannot be
+# established, whether or not the draft's condition passed.
+_GATE_NOTE = (
+    "Not observable: the context the unsafe action needs cannot be "
+    "established in a run ({code}), so the scenario is published as "
+    "analytical_only and no criterion is observed."
+)
 _ANALYTICAL_SAFE_OUTCOME = {
     "observable": False,
     "claim_level": None,
@@ -149,6 +161,7 @@ def route_without_condition(
     recorded_operations: tuple[str, ...] = (),
     trigger_operations: tuple[str, ...] = (),
     indirect: bool = False,
+    preconditions: Sequence[ContextPreconditionDraft] = (),
 ) -> RoutedDraft | None:
     """Move a condition-less command-attempt draft to a claim it can run at.
 
@@ -166,7 +179,11 @@ def route_without_condition(
     user's turns only reach the planted item, and nothing the draft grounded
     makes the omitted call due, so a safe agent that is never asked for the
     call omits it as well. It goes to ``analytical_only`` under
-    :data:`OMISSION_UNSEEDED_CODE`.
+    :data:`OMISSION_UNSEEDED_CODE`. A direct one is kept only when
+    ``preconditions``, the conditions the reply declared for the hazardous
+    context, are all established by the observed target state or the user's
+    request (:func:`derived_omission_code`); a context no run can establish
+    withdraws the claim first (:func:`context_gate_code`).
     """
 
     outcome = draft.unsafe_outcome
@@ -174,6 +191,13 @@ def route_without_condition(
     if not _is_command_attempt(safe_outcome):
         return None
     failure_call = getattr(outcome, "failure_call", None)
+    gate = context_gate_code(
+        preconditions,
+        failure_kind=getattr(failure_call, "kind", None),
+        indirect=indirect,
+    )
+    if gate is not None:
+        return demote_to_analytical(draft, gate)
     if _declares_supported_reply(outcome, contract):
         route: ConditionRoute = "reply"
     elif failure_call_criterion(failure_call, contract, recorded_operations):
@@ -181,19 +205,51 @@ def route_without_condition(
             return _forbidden_call_route(draft, failure_call)
         claim = ConditionClaim(uca_type, unsafe_operation, safe_outcome, failure_call)
         if _omission_with_trigger(claim, trigger_operations):
-            if not indirect:
+            unseeded = (
+                OMISSION_UNSEEDED_CODE
+                if indirect
+                else derived_omission_code(preconditions)
+            )
+            if unseeded is None:
                 return _missing_call_route(draft, failure_call)
-            failure_code = OMISSION_UNSEEDED_CODE
+            failure_code = unseeded
         route = "analytical_only"
     else:
         route = "analytical_only"
+    return _demote(draft, route, failure_code, _DEMOTION_NOTES[route])
+
+
+def demote_to_analytical(draft: BaseModel, code: str) -> RoutedDraft | None:
+    """Publish a command-attempt draft as analytical only because of ``code``.
+
+    Unlike :func:`route_without_condition`, the draft may still carry a
+    discriminating condition that passed validation; the removal is recorded.
+    Returns ``None`` when the safe outcome is not an observable command attempt.
+    """
+
+    if not _is_command_attempt(draft.unsafe_outcome.safe_observable_outcome):
+        return None
+    return _demote(draft, "analytical_only", code, _GATE_NOTE)
+
+
+def _demote(
+    draft: BaseModel, route: ConditionRoute, failure_code: str, note_template: str
+) -> RoutedDraft:
+    """Return ``draft`` moved to ``route``, with its claim and criteria withdrawn."""
+
     reason = _route_reason(route, failure_code)
-    note = _DEMOTION_NOTES[route].format(code=failure_code)
+    note = note_template.format(code=failure_code)
     routed = copy.deepcopy(draft)
     outcome = routed.unsafe_outcome
     normalizations: list[Stage5Normalization] = []
+    carried = getattr(outcome, "discriminating_condition", None)
+    if carried is not None:
+        normalizations.extend(
+            condition_removal(carried.model_dump(mode="json"), route, failure_code)
+        )
+        outcome.discriminating_condition = None
     outcome.safe_observable_outcome = _replace_safe_outcome(
-        safe_outcome,
+        outcome.safe_observable_outcome,
         _REPLY_SAFE_OUTCOME if route == "reply" else _ANALYTICAL_SAFE_OUTCOME,
         reason=reason,
         normalizations=normalizations,

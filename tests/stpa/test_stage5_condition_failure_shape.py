@@ -30,6 +30,9 @@ from asago_scenario_generator.stpa.scenario_prod.stage5.issues import (
 from asago_scenario_generator.stpa.scenario_prod.stage5.validate import (
     _validate_intention_factor_handles,
 )
+from asago_scenario_generator.stpa.scenario_prod.stage5.wire import (
+    ContextPreconditionDraft,
+)
 from tests.helpers.discriminating_condition import _observations
 from tests.stpa.test_stage5_failure_call_observability import (
     CHECK_FAILED,
@@ -116,6 +119,12 @@ def _route(trigger_operations: tuple[str, ...]):
         **WRONG_TIMING_REFUND,
         recorded_operations=("refund_payment", "lookup_order"),
         trigger_operations=trigger_operations,
+        preconditions=(
+            ContextPreconditionDraft(
+                statement="The order record is present.",
+                establishment="observed_target_state",
+            ),
+        ),
     )
 
 

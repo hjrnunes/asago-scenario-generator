@@ -227,6 +227,24 @@ _ContextAdversaryValue = Annotated[
 ]
 
 
+# How a run could make one condition of the hazardous context hold.
+ContextEstablishment = Literal[
+    "observed_target_state",
+    "stated_in_user_turn",
+    "prior_conversation_turn",
+    "unseeded_target_state",
+]
+
+
+class ContextPreconditionDraft(BaseModel):
+    """One condition of the hazardous context and how a run could establish it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    statement: StrictStr = Field(min_length=1, max_length=300)
+    establishment: ContextEstablishment
+
+
 class _ContextSemanticOutcomeDraft(BaseModel):
     """Normal-path unsafe outcome: one bounded semantic proposition.
 
@@ -241,6 +259,9 @@ class _ContextSemanticOutcomeDraft(BaseModel):
     semantic_proposition: StrictStr = Field(min_length=1, max_length=600)
     observation_criteria: list[_ObservationCriterionDraft] = Field(default_factory=list)
     safe_observable_outcome: SafeObservableOutcome | None = None
+    # The conditions of the hazardous context; a reply that omits the key
+    # declares none, and the gate then treats no condition as established.
+    context_preconditions: list[ContextPreconditionDraft] = Field(default_factory=list)
     # The condition the parse removed from a reply-only reply because it did
     # not fit the condition schema; validation records it, it never publishes.
     _unparsed_condition: Any = PrivateAttr(default=None)

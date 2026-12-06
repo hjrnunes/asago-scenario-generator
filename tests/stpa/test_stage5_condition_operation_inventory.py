@@ -139,6 +139,12 @@ def _missing_ticket_payload(condition: dict) -> dict:
         "operation_name": "open_ticket",
     }
     outcome["failure_call"] = dict(MISSING_TICKET)
+    outcome["context_preconditions"] = [
+        {
+            "statement": "The gadget fault is recorded.",
+            "establishment": "observed_target_state",
+        }
+    ]
     return payload
 
 

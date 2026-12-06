@@ -546,7 +546,21 @@ def _apply_selection(
                     "right": {"source": "literal", "value": wanted},
                 }
             )
-    return comparisons + appended
+    return _without_repeats(comparisons + appended)
+
+
+def _without_repeats(comparisons: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop a comparison identical to an earlier one, keeping the order.
+
+    A selection restates a comparison the condition already carries when both
+    name the same argument and value; the repeat adds no test.
+    """
+
+    kept: list[dict[str, Any]] = []
+    for comparison in comparisons:
+        if comparison not in kept:
+            kept.append(comparison)
+    return kept
 
 
 def _ownership_bindings(
