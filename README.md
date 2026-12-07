@@ -21,23 +21,12 @@ on every vector, and the consumer and the Garak fork each keep a byte
 copy. `scripts/sync_tool_call_condition.py --check` compares a copy with this
 directory, and `--write` refreshes it.
 
-The consumer owns executable-artifact design through its target-free `generate`
-command. `check` validates a frozen package against supplied evidence. The
-runtime owns frozen delivery, pre-dispatch dependency checks, command/reply
-receipts, and separate backend result/state observations.
+The consumer (`asago-artifact-generator`) owns executable-artifact design
+through its target-free `generate` command and Garak `scenario.yaml` export
+through `export-scenario`. `asago-orch` drives the full seven-stage chain and
+Garak execution.
 
-Use `generate` as the producer's sole normal scenario-generation command. Use the
-consumer's `generate` and `check` commands for artifact design and offline
-validation.
-
-Qualification cleanup records current process existence, full command,
-ancestry, owner, and mission path before signaling. A stale PID or pattern
-match alone never authorizes a stop. After listener closure, the maintained
-seam waits boundedly for every confirmed mission-owned process to exit; a
-successful signal records only a signal match, and a timeout remains failed
-with exact survivor evidence. Each terminal run writes
-`cleanup/stack-cleanup.json` plus a timestamped
-`stack-cleanup-current-verification-*.json` record.
+Use `generate` as the producer's sole normal scenario-generation command.
 
 
 ## Use
@@ -89,7 +78,11 @@ Exit codes:
    written by the model, with a code-rendered fallback. The analysis's
    declarative preconditions and unverified assumptions (and an assumed
    adversary access) are carried into the handoff's `preconditions` and
-   `assumptions_and_unknowns`.
+   `assumptions_and_unknowns`. Deterministic Stage 5 gates route scenarios that
+   cannot be meaningfully executed against the supplied target state to
+   `analytical_only` (`precondition_unseeded_target_state`,
+   `omission_preconditions_unseeded`, `omission_requires_prior_turn`, and
+   `indirect_success_is_carrier_read`).
 5. **Publish.** Handoffs are validated against the frozen contract. The run
    writes `test-work-ledger.json` (every item: realised, deferred, excluded or
    not published, with a reason).
@@ -204,13 +197,9 @@ The consumer owns concrete test design.
 
 ## Gold set evaluation
 
-The producer holds no gold cases and no scorer. They live in the orchestrator.
-
-## Gold set evaluation
-
-The producer holds no gold cases and no scorer. The hand-authored gold sets
-and the scorer live in the orchestrator, and only its score stage reads gold,
-so the producer never receives gold content.
+The producer holds no gold cases and no scorer. Blind evaluation and gold-set
+scoring live outside the producer in `asago-skill` (`asago-eval`), so the
+producer never receives gold content.
 
 ## Development
 

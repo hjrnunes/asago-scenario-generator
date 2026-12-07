@@ -1,3 +1,5 @@
+> **Historical design note:** This document captures an earlier taxonomy- and `CapabilityProfile`-based design exploration. For the current STPA-driven producer architecture, see [overview.md](overview.md).
+
 # Scenario Design and Generation: Scope and Findings
 
 Exploratory analysis of the problem of LLM-driven red-teaming scenario design and generation for LLM and Agentic AI
@@ -10,8 +12,8 @@ policy-mapper) and a free-form use case description.
 
 **References**:
 
-- [MAESTRO Methodology Analysis](maestro-methodology-analysis.md)
-- [Threat Modeling Agentic AI — Schneider](threat-modeling-agentic-ai-schneider.md)
+- MAESTRO Methodology Analysis (historical background reference)
+- Threat Modeling Agentic AI — Schneider (historical background reference)
 - OWASP Agentic AI Threats and Mitigations v1.1 (Dec 2025)
 - OWASP Top 10 for LLM Applications 2025
 - NIST AI 100-2 Adversarial ML Taxonomy
