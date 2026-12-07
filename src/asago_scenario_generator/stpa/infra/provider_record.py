@@ -62,7 +62,9 @@ recorder drops any parameter that names one.
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib
 import json
 import re
 import threading
@@ -425,6 +427,21 @@ _BUILTIN_TRANSPORT_ERRORS: dict[str, type[Exception]] = {
 }
 
 
+@functools.lru_cache(maxsize=1)
+def _sdk_http() -> Any:
+    """Return the HTTP library module the installed ``openai`` SDK is built on.
+
+    openai 2.x uses ``httpx`` and openai 3.x uses ``httpx2``; its errors only
+    accept that library's Request and Response. The SDK's public default client
+    is a subclass of the library's client, so a request it builds names the module.
+    """
+    import openai
+
+    with openai.DefaultHttpxClient() as client:
+        request = client.build_request("GET", "https://replay.invalid/")
+    return importlib.import_module(type(request).__module__.split(".")[0])
+
+
 def _rebuild_error(error: Mapping[str, Any]) -> BaseException:
     """Recreate a recorded provider failure as the class the live call raised.
 
@@ -433,12 +450,11 @@ def _rebuild_error(error: Mapping[str, Any]) -> BaseException:
     a replay must raise the same class with the same message and status.  A
     class this module cannot rebuild replays as :class:`ReplayedProviderError`.
     """
-    import httpx
     import openai
 
     name, message = str(error["type"]), str(error["message"])
     status_code = error.get("status_code")
-    request = httpx.Request("POST", "https://replay.invalid/v1/chat/completions")
+    request = _sdk_http().Request("POST", "https://replay.invalid/v1/chat/completions")
     candidate = getattr(openai, name, None)
     try:
         rebuilt = _rebuild_openai_error(candidate, message, status_code, request)
@@ -463,7 +479,6 @@ def _rebuild_openai_error(
     candidate: Any, message: str, status_code: Any, request: Any
 ) -> BaseException | None:
     """Rebuild an ``openai`` error class, or ``None`` when its shape does not fit."""
-    import httpx
     import openai
 
     if not (isinstance(candidate, type) and issubclass(candidate, openai.APIError)):
@@ -475,7 +490,7 @@ def _rebuild_openai_error(
     if issubclass(candidate, openai.APIStatusError) and status_code is not None:
         return candidate(
             message,
-            response=httpx.Response(int(status_code), request=request),
+            response=_sdk_http().Response(int(status_code), request=request),
             body=None,
         )
     return None

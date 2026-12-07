@@ -222,7 +222,6 @@ RULES: list[Rule] = [
             f"{PACKAGE}.request_schema",
             f"{PACKAGE}.model_profiles",
             "openai",
-            "httpx",  # the OpenAI SDK's transport: its exceptions carry httpx objects
             "pydantic",
             "yaml",
             "jinja2",
@@ -234,6 +233,7 @@ RULES: list[Rule] = [
             "pathlib",
             "typing",
             "functools",
+            "importlib",
             "enum",
             "dataclasses",
             "abc",

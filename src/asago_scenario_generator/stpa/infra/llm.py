@@ -11,8 +11,7 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-import httpx
-from openai import LengthFinishReasonError, OpenAI, RateLimitError
+from openai import LengthFinishReasonError, OpenAI, RateLimitError, Timeout
 from pydantic import BaseModel, Field
 
 from asago_scenario_generator.model_profiles import (
@@ -84,13 +83,13 @@ def _resolve_timeout(explicit: float | None, env_var: str | None) -> float:
     return DEFAULT_REQUEST_TIMEOUT_SECONDS
 
 
-def _client_timeout(request_timeout: float) -> httpx.Timeout:
+def _client_timeout(request_timeout: float) -> Timeout:
     """Bound the connect apart from the request deadline.
 
     A single float would let an unreachable endpoint hold the connect for the
     whole request deadline. The connect bound never exceeds that deadline.
     """
-    return httpx.Timeout(
+    return Timeout(
         request_timeout,
         connect=min(DEFAULT_CONNECT_TIMEOUT_SECONDS, request_timeout),
     )
