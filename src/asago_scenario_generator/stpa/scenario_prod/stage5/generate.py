@@ -69,7 +69,7 @@ from .condition_routing import (
     demote_to_analytical,
     route_without_condition,
 )
-from .precondition_gate import context_gate_code
+from .precondition_gate import carrier_read_code, context_gate_code
 from .records import (
     _write_stage5_normalization_record,
 )
@@ -312,6 +312,12 @@ def _generate_semantics(
             if gate
             else None
         )
+        if gate and code is None:
+            condition = getattr(outcome, "discriminating_condition", None)
+            code = carrier_read_code(
+                _carrier_operation(scenario_context),
+                condition.comparisons if condition is not None else (),
+            )
         routed = demote_to_analytical(check.draft, code) if code is not None else None
         if routed is not None:
             try:
@@ -364,6 +370,7 @@ def _generate_semantics(
             ),
             trigger_operations=_supplied_read_operations(target_observations),
             indirect=_is_indirect(scenario_context),
+            carrier_operation=_carrier_operation(scenario_context),
             preconditions=getattr(draft.unsafe_outcome, "context_preconditions", ()),
         )
         final, route, routing, binding = draft, None, (), None
@@ -742,6 +749,12 @@ def _is_indirect(context: ScenarioGenerationContext) -> bool:
         context.attack_channel is not None
         and context.attack_channel.channel == "indirect"
     )
+
+
+def _carrier_operation(context: ScenarioGenerationContext) -> str | None:
+    if not _is_indirect(context):
+        return None
+    return context.attack_channel.carrier_operation
 
 
 _GATED_NOTE = (
