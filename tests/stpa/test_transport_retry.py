@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import openai
 import pytest
 from openai.types.chat import ChatCompletion
@@ -76,10 +77,9 @@ def test_two_transport_errors_surface_after_exactly_two_requests(
     [
         openai.APITimeoutError(request=_REQUEST),
         _status_error(400),
-        _status_error(429),
         _status_error(404),
     ],
-    ids=["timeout", "400", "429", "404"],
+    ids=["timeout", "400", "404"],
 )
 def test_other_provider_errors_are_never_retried(failure: BaseException) -> None:
     provider = _failing_then(failure)
@@ -173,14 +173,162 @@ def test_the_fallback_and_its_transport_retry_both_count(tmp_path: Path) -> None
     assert outcome.calls == 3
 
 
-def test_a_failed_fallback_still_counts_as_a_call(tmp_path: Path) -> None:
+def test_a_rate_limited_fallback_backs_off_and_counts_each_call(
+    tmp_path: Path,
+) -> None:
     provider = _tiered(_status_error(429))
 
     outcome = _call(_tiered_client(provider), tmp_path)
 
+    assert outcome.error is None
+    assert [r.get("service_tier") for r in provider.requests] == [
+        "flex",
+        "default",
+        "default",
+    ]
+    assert outcome.calls == 3
+
+
+def test_a_429_on_a_tier_with_a_fallback_does_not_back_off_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(transport_retry, "_sleep", slept.append)
+
+    result = _complete(_tiered_client(_tiered()))
+
+    assert result.request_controls["service_tier_fallback_used"] is True
+    assert slept == []
+
+
+def _rate_limited(retry_after: str | None = None) -> openai.RateLimitError:
+    headers = {} if retry_after is None else {"retry-after": retry_after}
+    return openai.RateLimitError(
+        "slow down",
+        response=httpx.Response(429, headers=headers, request=_REQUEST),
+        body=None,
+    )
+
+
+@pytest.fixture
+def backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Real backoff delays without jitter, recorded instead of slept."""
+    slept: list[float] = []
+    monkeypatch.setattr(transport_retry, "_sleep", slept.append)
+    monkeypatch.setattr(transport_retry, "_jitter", lambda: 0.0)
+    monkeypatch.setattr(transport_retry, "RATE_LIMIT_BASE_DELAY_SECONDS", 2.0)
+    return slept
+
+
+def test_a_429_is_retried_with_exponential_backoff(
+    backoff: list[float], tmp_path: Path
+) -> None:
+    provider = _failing_then(_rate_limited(), _rate_limited(), _rate_limited())
+
+    outcome = _call(_client(provider), tmp_path)
+
+    assert outcome.error is None
+    assert len(provider.requests) == 4
+    assert outcome.calls == 4
+    assert backoff == [2.0, 4.0, 8.0]
+
+
+def test_the_backoff_jitter_only_lengthens_the_delay(
+    backoff: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transport_retry, "_jitter", lambda: 1.0)
+
+    _complete(_client(_failing_then(_rate_limited())))
+
+    assert backoff == [2.5]
+
+
+def test_the_backoff_delay_is_capped(
+    backoff: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transport_retry, "RATE_LIMIT_BASE_DELAY_SECONDS", 100.0)
+
+    _complete(_client(_failing_then(_rate_limited())))
+
+    assert backoff == [60.0]
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("7", 7.0), ("1.5", 1.5), ("120", 60.0), ("soon", 2.0), ("-3", 2.0)],
+)
+def test_retry_after_sets_the_delay(
+    backoff: list[float], header: str, expected: float
+) -> None:
+    _complete(_client(_failing_then(_rate_limited(header))))
+
+    assert backoff == [expected]
+
+
+def test_a_429_that_keeps_failing_stops_after_three_retries(
+    backoff: list[float], tmp_path: Path
+) -> None:
+    provider = _failing_then(*(_rate_limited() for _ in range(5)))
+
+    outcome = _call(_client(provider), tmp_path)
+
     assert outcome.error is not None
-    assert len(provider.requests) == 2
-    assert outcome.calls == 2
+    assert len(provider.requests) == 4
+    assert outcome.calls == 4
+    assert backoff == [2.0, 4.0, 8.0]
+
+
+def test_a_429_retry_and_a_transport_retry_are_bounded_separately(
+    backoff: list[float],
+) -> None:
+    provider = _failing_then(_rate_limited(), _status_error(502), _status_error(502))
+
+    with pytest.raises(openai.InternalServerError):
+        _complete(_client(provider))
+
+    assert len(provider.requests) == 3
+
+
+def test_a_recorded_429_retry_replays_identically_and_without_pausing(
+    backoff: list[float], tmp_path: Path
+) -> None:
+    recorded = tmp_path / "recorded"
+    with provider_call_session(record_dir=recorded) as session:
+        with call_identity(_identity()):
+            live = _complete(
+                _client(
+                    _failing_then(_rate_limited(), _rate_limited()), session=session
+                )
+            )
+    assert len(backoff) == 2
+    records = _records(recorded)
+    assert [r["outcome"] for r in records] == ["error", "error", "response"]
+    assert records[1]["retry_of"] == {"type": "RateLimitError", "status_code": 429}
+
+    replayed = tmp_path / "replayed"
+    with provider_call_session(record_dir=replayed, replay_dir=recorded) as session:
+        with call_identity(_identity()):
+            again = _complete(_client(None, base_url=None, session=session))
+
+    assert again.content == live.content
+    assert len(backoff) == 2
+    assert _stable(_records(replayed)) == _stable(records)
+
+
+def test_a_recorded_429_without_a_retry_replays_without_one(
+    backoff: list[float], tmp_path: Path
+) -> None:
+    source = tmp_path / "source"
+    with provider_call_session(record_dir=source) as session:
+        _complete(_client(_failing_then(_rate_limited()), session=session))
+    old = tmp_path / "old"
+    _write_recording(old, _records(source)[:1])
+
+    with provider_call_session(record_dir=tmp_path / "replayed", replay_dir=old) as s:
+        with pytest.raises(openai.RateLimitError):
+            _complete(_client(None, base_url=None, session=s))
+
+    assert len(backoff) == 1
 
 
 def test_both_attempts_are_recorded_and_the_retry_names_the_failure(

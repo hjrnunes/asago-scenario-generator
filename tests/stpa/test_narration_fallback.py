@@ -243,7 +243,7 @@ def _sentences(text: str) -> list[str]:
 
 def _inputs(client: MockLLMClient, run_dir: Path) -> SimpleNamespace:
     return SimpleNamespace(
-        llm_client=client, run_dir=run_dir, loader=None, temperature=None
+        llm_client=client, run_dir=run_dir, loader=None, temperature=None, max_workers=1
     )
 
 

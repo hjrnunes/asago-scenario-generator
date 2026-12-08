@@ -248,6 +248,7 @@ RULES: list[Rule] = [
             "argparse",
             "threading",
             "concurrent",
+            "random",
         ),
     ),
     Rule(

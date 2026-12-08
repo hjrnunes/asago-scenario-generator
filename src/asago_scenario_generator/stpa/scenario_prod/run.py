@@ -265,6 +265,7 @@ def run_sp3(
         belief_projector=belief_projector,
         shape_locks=shape_locks,
         content_surface=content_surface,
+        max_workers=max_workers,
     )
     (
         scenario_specs,
@@ -367,6 +368,7 @@ def _narrate(
         run_dir=inputs.run_dir,
         loader=inputs.loader,
         temperature=inputs.temperature,
+        max_workers=inputs.max_workers,
     )
     deterministic = {
         spec.scenario_id: render_scenario_presentation(spec)[0] for spec in specs

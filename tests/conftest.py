@@ -11,6 +11,7 @@ def no_transport_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     from asago_scenario_generator.stpa.infra import transport_retry
 
     monkeypatch.setattr(transport_retry, "RETRY_DELAY_SECONDS", 0.0)
+    monkeypatch.setattr(transport_retry, "RATE_LIMIT_BASE_DELAY_SECONDS", 0.0)
 
 
 @pytest.fixture

@@ -27,6 +27,8 @@ case threat, capture guarantee, and related business rules.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -1033,19 +1035,33 @@ def narrate_scenarios(
     run_dir: Path,
     loader: TemplateLoader | None = None,
     temperature: float | None = None,
+    max_workers: int = 1,
 ) -> dict[str, tuple[ScenarioFacts, Narration]]:
-    """Narrate each scenario in order; a failure never stops the run."""
+    """Narrate each scenario; a failure never stops the run.
+
+    With ``max_workers`` above 1 the requests overlap, and the result still
+    holds the scenarios in the order of ``specs``.
+    """
     effective = DEFAULT_TEMPERATURE if temperature is None else temperature
-    return {
-        spec.scenario_id: narrate_scenario(
+
+    def narrate(spec: ScenarioSpec) -> tuple[ScenarioFacts, Narration]:
+        return narrate_scenario(
             spec,
             llm_client=llm_client,
             run_dir=run_dir,
             loader=loader,
             temperature=effective,
         )
-        for spec in specs
-    }
+
+    if max_workers <= 1 or len(specs) <= 1:
+        return {spec.scenario_id: narrate(spec) for spec in specs}
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        # Each task gets its own copy of the caller's context variables.
+        futures = [pool.submit(copy_context().run, narrate, spec) for spec in specs]
+        return {
+            spec.scenario_id: future.result()
+            for spec, future in zip(specs, futures, strict=True)
+        }
 
 
 def render_writeup(

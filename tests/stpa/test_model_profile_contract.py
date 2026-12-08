@@ -24,6 +24,7 @@ from asago_scenario_generator.model_profiles import (
     REQUIRED_FIELDS,
     ProfileFieldError,
 )
+from asago_scenario_generator.stpa.infra import transport_retry
 from asago_scenario_generator.stpa.infra.llm import LLMClient
 from asago_scenario_generator.stpa.pipeline.llm_config import (
     resolve_llm_client_from_profile,
@@ -234,7 +235,12 @@ def send(
 
 
 @pytest.mark.parametrize("case", REQUEST_CASES, ids=lambda case: case["id"])
-def test_request_case(case: dict[str, Any], tmp_path: Path) -> None:
+def test_request_case(
+    case: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The contract fixes the service-tier fallback; this client's own 429
+    # backoff is outside it and would add requests the cases do not list.
+    monkeypatch.setattr(transport_retry, "MAX_RATE_LIMIT_RETRIES", 0)
     outcome, client = load(tmp_path, case["profile"])
     assert outcome == "loaded"
     requests, error = send(client, {**CALL_DEFAULTS, **case["call"]})

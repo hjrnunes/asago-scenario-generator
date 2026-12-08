@@ -86,9 +86,9 @@ from asago_scenario_generator.stpa.infra.call_log import (
     jsonl_lines,
 )
 from asago_scenario_generator.stpa.infra.transport_retry import (
+    RetryPlan,
     note_transport_retry,
-    pause_before_retry,
-    retryable_failure,
+    pause,
 )
 
 RECORD_FILENAME = "provider-calls.jsonl"
@@ -746,23 +746,29 @@ class ProviderCallSession:
         api: str,
         request: Mapping[str, Any],
         send: Callable[[], Any],
+        rate_limit_backoff: bool = False,
     ) -> Any:
-        """Perform a request; after a retryable transport error, retry it once.
+        """Perform a request; retry a transport error once and, if asked, a 429.
 
-        Each attempt is its own record, and the retry's record names the
+        Each attempt is its own record, and a retry's record names the
         failure it retries.  A replay retries only when the record holds that
         retry, so it neither pauses nor requests more than the run did.
         """
-        try:
-            return self.exchange(api=api, request=request, send=send)
-        except Exception as error:
-            failed = retryable_failure(error)
-            if failed is None or not self._retry_wanted(api, request, failed):
-                raise
-        note_transport_retry()
-        if self._local.went_live:
-            pause_before_retry()
-        return self.exchange(api=api, request=request, send=send, retry_of=failed)
+        plan = RetryPlan(rate_limit_backoff)
+        retry_of: dict[str, Any] | None = None
+        while True:
+            try:
+                return self.exchange(
+                    api=api, request=request, send=send, retry_of=retry_of
+                )
+            except Exception as error:
+                retry = plan.next(error)
+                if retry is None or not self._retry_wanted(api, request, retry[0]):
+                    raise
+            retry_of = retry[0]
+            note_transport_retry()
+            if self._local.went_live:
+                pause(retry[1])
 
     def _retry_wanted(
         self, api: str, request: Mapping[str, Any], failed: Mapping[str, Any]

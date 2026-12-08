@@ -713,8 +713,12 @@ class LLMClient:
         extra_kwargs: dict[str, Any],
         *,
         json_object_mode: bool,
+        rate_limit_backoff: bool = False,
     ) -> tuple[Any, Any]:
-        """Request a completion and return its response plus extracted content."""
+        """Request a completion and return its response plus extracted content.
+
+        With ``rate_limit_backoff``, an HTTP 429 is retried with bounded backoff.
+        """
         if json_object_mode:
             extra_kwargs = {**extra_kwargs, "response_format": {"type": "json_object"}}
         elif response_format is not None:
@@ -734,6 +738,7 @@ class LLMClient:
 
         response = self._send(
             "chat.completions.create",
+            rate_limit_backoff=rate_limit_backoff,
             model=self.model,
             messages=messages,
             **extra_kwargs,
@@ -741,7 +746,9 @@ class LLMClient:
         _raise_if_length_without_content(response)
         return response, _response_content(response)
 
-    def _send(self, api: str, **request: Any) -> Any:
+    def _send(
+        self, api: str, *, rate_limit_backoff: bool = False, **request: Any
+    ) -> Any:
         """Send one SDK request, through this client's record/replay session if any."""
 
         def send() -> Any:
@@ -755,8 +762,13 @@ class LLMClient:
                 raise
 
         if self.session is None:
-            return retry_once(send)
-        return self.session.exchange_with_retry(api=api, request=request, send=send)
+            return retry_once(send, rate_limit_backoff=rate_limit_backoff)
+        return self.session.exchange_with_retry(
+            api=api,
+            request=request,
+            send=send,
+            rate_limit_backoff=rate_limit_backoff,
+        )
 
     @staticmethod
     def _is_429_rate_limit(error: BaseException) -> bool:
@@ -817,12 +829,18 @@ class LLMClient:
         t0 = time.perf_counter_ns()
         messages = _prompt_messages(system_prompt, effective_user_prompt)
         service_tier_fallback_used = False
+        # A 429 on a tier with a fallback moves to the fallback at once; the
+        # backoff applies to the request that has no tier left to try.
+        has_fallback = (
+            self.service_tier is not None and self.service_tier_fallback is not None
+        )
         try:
             response, content = self._request_completion(
                 messages,
                 response_format,
                 extra_kwargs,
                 json_object_mode=json_object_mode,
+                rate_limit_backoff=not has_fallback,
             )
         except RateLimitError as error:
             if (
@@ -841,6 +859,7 @@ class LLMClient:
                 response_format,
                 retry_kwargs,
                 json_object_mode=json_object_mode,
+                rate_limit_backoff=True,
             )
             service_tier_fallback_used = True
 

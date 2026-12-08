@@ -27,19 +27,20 @@ service-tier fallback requests.
 Paths are relative to `src/asago_scenario_generator/stpa/`. "Max" means the
 most extra attempts per unit, on top of the first one. Each bound below
 leaves out the client's re-asks. Inside every attempt, the client can still
-add a transport retry and a service-tier fallback, and the fallback can take
-its own transport retry. With a fallback configured, one attempt can
-therefore reach 4 provider requests; without one, 2.
+add a transport retry, a service-tier fallback and rate-limit backoff. Each
+send takes at most 1 transport retry and 3 rate-limit retries, so one attempt
+can reach 5 provider requests without a fallback and 7 with one (2 on the first tier, which has no backoff, then 5).
 
 ## Client
 
 | Re-ask | Where | Trigger | Sends | Max | If it fails too |
 | --- | --- | --- | --- | --- | --- |
-| Transport retry | `infra/transport_retry.py` `retry_once`; `infra/provider_record.py` `exchange_with_retry` | HTTP 5xx, or a connection error that is not a timeout. Timeouts, every 4xx (429 included) and invalid answers are not retried here. | The same request, after a 1 s pause. Its record names `retry_of`. A replay re-sends it only when the record holds the retry. | 1 per send | The error reaches the attempt. |
+| Transport retry | `infra/transport_retry.py` `retry_once`; `infra/provider_record.py` `exchange_with_retry` | HTTP 5xx, or a connection error that is not a timeout. Timeouts, every other 4xx and invalid answers are not retried here. | The same request, after a 1 s pause. Its record names `retry_of`. A replay re-sends it only when the record holds the retry. | 1 per send | The error reaches the attempt. |
+| Rate-limit backoff | same two functions, via `RetryPlan`; `infra/llm.py` `_complete` | HTTP 429 on a request with no service tier left to try: every request without a `service_tier_fallback`, and the fallback request itself. | The same request, after the numeric `Retry-After` seconds (capped at 60 s), or else 2 s, 4 s, 8 s with up to 25% jitter. Its record names `retry_of`; a replay re-sends it only when the record holds it and never pauses. | 3 per send | The 429 reaches the attempt. |
 | Service-tier fallback | `infra/llm.py` `_complete` | HTTP 429 when the profile sets `service_tier` and `service_tier_fallback` | The same request on the fallback tier, which can take its own transport retry. The attempt's request controls set `service_tier_fallback_used`. | 1 per attempt | The error reaches the attempt. The fallback has its own `provider-calls.jsonl` record and is counted in `CallOutcome.calls`, as is its transport retry. |
 
 An error that reaches the attempt this way is a provider or transport
-failure: a timeout, a 4xx (a 429 included, after any fallback), a 5xx after
+failure: a timeout, a 4xx (a 429 included, after any fallback and the backoff), a 5xx after
 the transport retry, or a connection error, from the SDK or as a built-in
 `TimeoutError` or `ConnectionError`. `is_provider_failure`
 (`infra/provider_record.py`)

@@ -314,6 +314,7 @@ def _inputs(client: MockLLMClient, run_dir: Path) -> SimpleNamespace:
         run_dir=run_dir,
         loader=None,
         temperature=None,
+        max_workers=1,
     )
 
 

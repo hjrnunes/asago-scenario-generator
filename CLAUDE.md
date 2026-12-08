@@ -102,7 +102,8 @@ with unit tests under `tests/` and prompt text with rows in
   spend from that file. The re-asks are bounded:
   - The client retries a transport error (HTTP 5xx, or a connection error that
     is not a timeout) once. With a profile `service_tier_fallback`, it re-sends
-    an HTTP 429 once on the fallback tier. No step re-asks after a provider or
+    an HTTP 429 once on the fallback tier. Any other 429 is retried up to 3
+    times after a bounded backoff (`Retry-After` or 2 s, 4 s, 8 s). No step re-asks after a provider or
     transport failure; steps re-ask only a reply that fails decoding or
     validation.
   - Many model calls earn one correction when a reply fails its schema or

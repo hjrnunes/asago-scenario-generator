@@ -8,7 +8,11 @@ length-failure circuit breaker trips.
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
+import threading
 
 from asago_scenario_generator.analysis_intake.run_input import CandidateInput
 from asago_scenario_generator.stpa.models.scenario_context import (
@@ -63,6 +67,11 @@ def collect_stage5_specs(
 
     Each candidate routed before Stage 5 is closed as not applicable before
     any request is sent, so a circuit break never marks it skipped.
+
+    With ``inputs.max_workers`` above 1 the candidates run concurrently. A
+    worker only returns its candidate's result and errors; the calling thread
+    merges them in candidate order, so the specs, errors and outcomes match a
+    serial run whatever order the workers finish in.
     """
     plans = inputs.condition_families
     specs: list[ScenarioSpec] = []
@@ -71,11 +80,21 @@ def collect_stage5_specs(
             builder = builder_at(builders, index)
             if builder is not None:
                 builder.route_not_applicable(plan.not_applicable)
-    for index, candidate in enumerate(inputs.candidates):
-        plan = plans[index] if plans is not None else None
-        if plan is not None and plan.not_applicable is not None:
-            continue
-        result = _run_candidate(inputs, candidate, index, plan, stage_errors, builders)
+    runnable = [
+        index
+        for index in range(len(inputs.candidates))
+        if plans is None or plans[index].not_applicable is None
+    ]
+    for index, run in _outcomes(inputs, runnable):
+        result, errors = run if run is not None else (_Stage5Result(None), [])
+        stage_errors.extend(errors)
+        builder = builder_at(builders, index)
+        if builder is not None:
+            builder.record_stage5(
+                has_spec=result.scenario_spec is not None,
+                errors=errors,
+                condition_diagnostics=result.condition_diagnostics,
+            )
         if result.scenario_spec is not None:
             specs.append(result.scenario_spec)
         if result.abort_remaining:
@@ -89,31 +108,74 @@ def collect_stage5_specs(
     return specs
 
 
+_Run = tuple[_Stage5Result, list[str]]
+
+
+def _outcomes(
+    inputs: SP3Inputs, runnable: Sequence[int]
+) -> Iterator[tuple[int, _Run | None]]:
+    """Yield each runnable candidate's outcome in index order.
+
+    Serial runs are lazy, so a circuit break stops further requests. A
+    concurrent run skips every candidate after the lowest index that opened the
+    circuit; the caller never reads those, so its merge is the serial one.
+    """
+    plans = inputs.condition_families
+    candidates = inputs.candidates
+
+    def run(index: int) -> _Run:
+        plan = plans[index] if plans is not None else None
+        return _run_candidate(inputs, candidates[index], index, plan)
+
+    if inputs.max_workers <= 1 or len(runnable) <= 1:
+        for index in runnable:
+            yield index, run(index)
+        return
+
+    abort_event = threading.Event()
+    guard = threading.Lock()
+    abort_index: list[int] = []
+
+    def worker(index: int) -> _Run | None:
+        if abort_event.is_set() and index > abort_index[0]:
+            return None
+        outcome = run(index)
+        if outcome[0].abort_remaining:
+            with guard:
+                if not abort_index or index < abort_index[0]:
+                    abort_index[:1] = [index]
+                abort_event.set()
+        return outcome
+
+    with ThreadPoolExecutor(max_workers=inputs.max_workers) as pool:
+        futures = {
+            index: pool.submit(copy_context().run, worker, index) for index in runnable
+        }
+        try:
+            for index in runnable:
+                outcome = futures[index].result()
+                yield index, outcome
+                if outcome is not None and outcome[0].abort_remaining:
+                    return
+        finally:
+            for future in futures.values():
+                future.cancel()
+
+
 def _run_candidate(
     inputs: SP3Inputs,
     candidate: CandidateInput,
     index: int,
     plan: CandidateFamilyPlan | None,
-    stage_errors: list[str],
-    builders: list[CandidateOutcomeBuilder],
-) -> _Stage5Result:
-    """Run one isolated Stage 5 candidate and record its outcome evidence."""
-    prior_error_count = len(stage_errors)
+) -> _Run:
+    """Run one isolated Stage 5 candidate; return its result and its errors."""
+    errors: list[str] = []
     try:
-        result = _run_for_candidate(inputs, candidate, index, plan, stage_errors)
+        result = _run_for_candidate(inputs, candidate, index, plan, errors)
     except Exception as exc:  # noqa: BLE001 - isolate one candidate
-        stage_errors.append(
-            f"Stage 5 candidate failed for {scenario_id_at(index)}: {exc}"
-        )
+        errors.append(f"Stage 5 candidate failed for {scenario_id_at(index)}: {exc}")
         result = _Stage5Result(None)
-    builder = builder_at(builders, index)
-    if builder is not None:
-        builder.record_stage5(
-            has_spec=result.scenario_spec is not None,
-            errors=stage_errors[prior_error_count:],
-            condition_diagnostics=result.condition_diagnostics,
-        )
-    return result
+    return result, errors
 
 
 def _run_for_candidate(

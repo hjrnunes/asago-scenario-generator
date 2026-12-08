@@ -210,7 +210,9 @@ def test_service_tier_fallback_is_not_used_without_a_429_pair(kwargs, error) -> 
     with pytest.raises(RateLimitError):
         client.complete("system", "user")
 
-    assert client._client.chat.completions.create.call_count == 1
+    calls = client._client.chat.completions.create.call_args_list
+    assert len(calls) == 4
+    assert all(call.kwargs.get("service_tier") != "default" for call in calls)
 
 
 def test_a_5xx_gets_the_transport_retry_on_the_same_tier_not_the_fallback() -> None:
