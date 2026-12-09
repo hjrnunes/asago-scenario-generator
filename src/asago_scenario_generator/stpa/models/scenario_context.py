@@ -169,11 +169,13 @@ class ScenarioControlPath(ScenarioContextModel):
         if (
             has_responsibility
             and self.controlled_process is None
-            and self.control_action.target_kind is not ReferenceType.responsibility
+            and self.control_action.target_kind
+            not in (ReferenceType.responsibility, "unspecified")
         ):
             raise ValueError(
                 "a responsibility control path requires either a controlled "
-                "process or a responsibility-targeted agent message"
+                "process, a responsibility-targeted agent message or a "
+                "self-targeted action with no target"
             )
         return self
 

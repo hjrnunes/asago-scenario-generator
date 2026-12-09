@@ -391,8 +391,12 @@ def _controlled_process(control_structure: ControlView, target):
 
 
 def _controlled_process_or_none(control_structure: ControlView, target):
-    """Resolve a process target while preserving responsibility targets."""
-    if target is not None and target.type.value == "responsibility":
+    """Resolve a process target; no target or a responsibility target is None.
+
+    A control action with no target is self-targeted: the adapter leaves the
+    target unset when the flow's recipient is the agent itself.
+    """
+    if target is None or target.type.value == "responsibility":
         return None
     return _controlled_process(control_structure, target)
 
