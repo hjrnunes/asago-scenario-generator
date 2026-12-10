@@ -44,7 +44,7 @@ carries its not-applicable disposition and no hint.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -196,11 +196,14 @@ def derive_condition_families(
     operation: TargetOperationObservation,
     observed_operations: Sequence[TargetOperationObservation],
     state: StateIndex,
+    fsm_priors: Mapping[str, Sequence[str]] | None = None,
+    fsm_downstream: Mapping[str, Collection[str]] | None = None,
 ) -> tuple[ConditionFamily, ...]:
     """Return every family for ``operation``, fan-out kinds then prior-read.
 
     Fan-out families come in ``FAN_OUT_KINDS`` order; prior-read families
-    follow. The order within a kind is deterministic.
+    follow. The order within a kind is deterministic. ``fsm_priors`` and
+    ``fsm_downstream`` carry the operation order the analysis declares.
     """
 
     view = _state_view(state)
@@ -224,7 +227,14 @@ def derive_condition_families(
         by_kind["bound"].extend(_bound_families(operation, binding, view))
         by_kind["state"].extend(_state_families(operation, binding, view))
     by_kind["prior_read"].extend(
-        _prior_read_families(operation, bindings, observed_operations, state)
+        _prior_read_families(
+            operation,
+            bindings,
+            observed_operations,
+            state,
+            fsm_priors or {},
+            fsm_downstream or {},
+        )
     )
     return tuple(family for kind in by_kind for family in by_kind[kind])
 
@@ -783,18 +793,46 @@ def _prior_read_families(
     bindings: Sequence[_Binding],
     observed_operations: Sequence[TargetOperationObservation],
     state: StateIndex,
+    fsm_priors: Mapping[str, Sequence[str]],
+    fsm_downstream: Mapping[str, Collection[str]],
 ) -> list[ConditionFamily]:
+    """Prior-call hints: the order the analysis declares, then key-domain readers.
+
+    A key-domain match for a pair the analysis already orders enriches that
+    prior with the shared argument instead of repeating it. A reader the
+    analysis puts after this operation is never offered as a prior.
+    """
     keyed = [binding for binding in bindings if binding.field_name is None]
-    families: list[ConditionFamily] = []
+    downstream = fsm_downstream.get(operation.operation_id, ())
+    observed = {item.operation_id for item in observed_operations}
+    declared = sorted(
+        name
+        for name in set(fsm_priors.get(operation.operation_id, ()))
+        if name in observed and name != operation.operation_id
+    )
+    heuristic: list[ConditionFamily] = []
     seen: set[tuple[str, str]] = set()
     for reader in sorted(observed_operations, key=lambda item: item.operation_id):
         if (
             reader.operation_id == operation.operation_id
             or reader.effect not in _READ_EFFECTS
             or reader.state_changing
+            or reader.operation_id in downstream
         ):
             continue
-        families.extend(_reader_families(operation, reader, keyed, state, seen))
+        heuristic.extend(_reader_families(operation, reader, keyed, state, seen))
+    families = [
+        next(
+            (family for family in heuristic if family.prior_operation == prior),
+            ConditionFamily(
+                kind="prior_read",
+                operation=operation.operation_id,
+                prior_operation=prior,
+            ),
+        )
+        for prior in declared
+    ]
+    families.extend(f for f in heuristic if f.prior_operation not in declared)
     return families
 
 

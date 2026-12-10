@@ -44,6 +44,7 @@ from .run_input import (
     RunInput,
     SecurityConstraint,
 )
+from .fsm import FsmOrder, fsm_order
 from .tools import bind_tools
 
 # Legacy unsafe-control-action type names for the analysis types.
@@ -243,6 +244,7 @@ class Adapted:
     action_ids: dict[str, str] = field(default_factory=dict)  # analysis CA -> legacy CA
     controller_ids: dict[str, str] = field(default_factory=dict)  # analysis R -> RESP
     hazard_ids: dict[str, str] = field(default_factory=dict)
+    fsm: FsmOrder = field(default_factory=FsmOrder)
 
     def binding_for_ica(self, ica_id: str) -> BranchBinding:
         return next(b for b in self.bindings.values() if b.ica_id == ica_id)
@@ -559,6 +561,7 @@ def adapt(index: Index, intake: Intake) -> Adapted:
         action_ids=action_ids,
         controller_ids=resp_ids,
         hazard_ids=hazard_ids,
+        fsm=fsm_order(index),
     )
 
 
