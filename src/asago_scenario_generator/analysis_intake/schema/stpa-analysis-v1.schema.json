@@ -164,6 +164,94 @@
       "title": "ActionScope",
       "type": "object"
     },
+    "ActionTransition": {
+      "additionalProperties": false,
+      "description": "What one control action needs and does in the target process model: the\nstate it requires, the state it produces, the actions that may follow it,\nwhether it ends the process, and the events its deadline counts from.",
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "deadline_after": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Deadline After",
+          "type": "array"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "precedes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Precedes",
+          "type": "array"
+        },
+        "produces": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/VarEffect"
+          },
+          "title": "Produces",
+          "type": "array"
+        },
+        "requires_state": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Requires State",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "terminal": {
+          "default": false,
+          "title": "Terminal",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "basis"
+      ],
+      "title": "ActionTransition",
+      "type": "object"
+    },
     "Actor": {
       "additionalProperties": false,
       "description": "Who can act on the structure, by role.\n\n`entity` is None when the sources name no entity behind the role.",
@@ -624,12 +712,12 @@
           "type": "integer"
         },
         "max_requests": {
-          "default": 400,
+          "default": 800,
           "title": "Max Requests",
           "type": "integer"
         },
         "max_tokens": {
-          "default": 3000000,
+          "default": 5000000,
           "title": "Max Tokens",
           "type": "integer"
         }
@@ -1370,7 +1458,7 @@
     },
     "ContextTable": {
       "additionalProperties": false,
-      "description": "A projection of context variables for one action.\n\n`columns` pairs each variable with its domain. `coverage` is `exhaustive`\nwhen `rows` is the full product of the domains and `covering` when it is a\nbounded pairwise cover. `omitted` lists the variables left out because\ntheir domain is unknown.",
+      "description": "A projection of context variables for one action.\n\n`columns` pairs each variable with its domain. `coverage` is `exhaustive`\nwhen `rows` is the full product of the domains and `covering` when it is a\nbounded pairwise cover. `omitted` lists the variables left out because\ntheir domain is unknown. `pruned_rows` counts the combinations that the\ncontroller's domain constraints rule out and the table leaves out.",
       "properties": {
         "action": {
           "title": "Action",
@@ -1423,6 +1511,11 @@
           },
           "title": "Omitted",
           "type": "array"
+        },
+        "pruned_rows": {
+          "default": 0,
+          "title": "Pruned Rows",
+          "type": "integer"
         },
         "rev": {
           "default": 0,
@@ -2021,6 +2114,70 @@
         "findings"
       ],
       "title": "DeterministicRun",
+      "type": "object"
+    },
+    "DomainConstraint": {
+      "additionalProperties": false,
+      "description": "A combination of states of one controller's variables that cannot occur\ntogether: a row inside `forbids` is not a context the controller can meet.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "controller": {
+          "title": "Controller",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "forbids": {
+          "items": {
+            "$ref": "#/$defs/CubeEntry"
+          },
+          "title": "Forbids",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "controller",
+        "forbids",
+        "reason",
+        "basis"
+      ],
+      "title": "DomainConstraint",
       "type": "object"
     },
     "DomainValue": {
@@ -5127,6 +5284,14 @@
           "title": "Action Scopes",
           "type": "array"
         },
+        "action_transitions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ActionTransition"
+          },
+          "title": "Action Transitions",
+          "type": "array"
+        },
         "actors": {
           "default": [],
           "items": {
@@ -5306,6 +5471,14 @@
             "$ref": "#/$defs/DeterministicRun"
           },
           "title": "Deterministic Runs",
+          "type": "array"
+        },
+        "domain_constraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DomainConstraint"
+          },
+          "title": "Domain Constraints",
           "type": "array"
         },
         "entities": {
@@ -5532,6 +5705,14 @@
             "$ref": "#/$defs/UCA"
           },
           "title": "Ucas",
+          "type": "array"
+        },
+        "value_orders": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ValueOrder"
+          },
+          "title": "Value Orders",
           "type": "array"
         },
         "values": {
@@ -6220,6 +6401,92 @@
         "kind"
       ],
       "title": "Value",
+      "type": "object"
+    },
+    "ValueOrder": {
+      "additionalProperties": false,
+      "description": "The values of one variable from weakest to strongest on a stated scale.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "ordered_values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ordered Values",
+          "type": "array"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scale": {
+          "title": "Scale",
+          "type": "string"
+        },
+        "variable": {
+          "title": "Variable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "variable",
+        "ordered_values",
+        "scale",
+        "basis"
+      ],
+      "title": "ValueOrder",
+      "type": "object"
+    },
+    "VarEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "variable": {
+          "title": "Variable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variable",
+        "values"
+      ],
+      "title": "VarEffect",
       "type": "object"
     },
     "Variable": {
