@@ -10,6 +10,7 @@ lineage come from the analysis.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,20 @@ from asago_scenario_generator.analysis_intake.schema import (
     validate_analysis,
 )
 from asago_scenario_generator.analysis_intake.snapshot import Index
+from asago_scenario_generator.models.target_realization import (
+    TargetOperationObservation,
+    TargetOperationReference,
+)
+from asago_scenario_generator.stpa.scenario_prod.condition_check import (
+    target_observation_fact_values,
+)
+from asago_scenario_generator.stpa.scenario_prod.condition_family import (
+    CandidateFamilyPlan,
+    ConditionFamily,
+    derive_condition_families,
+    expand_family_candidates,
+)
+from asago_scenario_generator.stpa.scenario_prod.condition_index import StateIndex
 from asago_scenario_generator.stpa.scenario_prod.content_surface import (
     ContentSurfaceFacts,
 )
@@ -163,6 +178,99 @@ def _contexts(adapted: Adapted) -> dict[str, Any]:
     return contexts
 
 
+_STATE_CHANGING = frozenset(
+    {"create", "update", "delete", "execute", "changes", "may_change"}
+)
+
+
+def _enum_text(value: Any) -> str | None:
+    return None if value is None else str(getattr(value, "value", value)) or None
+
+
+def _observed_operations(
+    adapted: Adapted, profile: Any
+) -> tuple[TargetOperationObservation, ...]:
+    """Return the profile's operations, plus a bare entry per tool it lacks.
+
+    A bare entry carries no schema or effect, so it can only be a declared
+    prior, never a key-domain reader.
+    """
+    observed: dict[str, TargetOperationObservation] = {}
+    interpretations = {
+        item.resource_id: item for item in getattr(profile, "interpretations", ())
+    }
+    for resource in getattr(profile, "resources", ()):
+        interpretation = interpretations.get(resource.resource_id)
+        effect = _enum_text(getattr(interpretation, "likely_effect", None))
+        state_effect = _enum_text(getattr(interpretation, "likely_state_effect", None))
+        for operation in resource.operations:
+            schema_named = bool(resource.input_schema.get("properties"))
+            observed.setdefault(
+                operation.operation_id,
+                TargetOperationObservation(
+                    reference=TargetOperationReference(
+                        resource_id=resource.resource_id,
+                        operation_id=operation.operation_id,
+                    ),
+                    description=resource.description or "",
+                    input_schema=resource.input_schema,
+                    argument_names=()
+                    if schema_named
+                    else tuple(operation.argument_names or resource.argument_names),
+                    effect=effect,
+                    state_effect=state_effect,
+                    state_changing=bool({effect, state_effect} & _STATE_CHANGING),
+                ),
+            )
+    names = set(adapted.operations.values())
+    names.update(adapted.fsm.priors)
+    names.update(prior for priors in adapted.fsm.priors.values() for prior in priors)
+    for name in sorted(names - observed.keys()):
+        observed[name] = TargetOperationObservation(
+            reference=TargetOperationReference(
+                resource_id=f"resource:{name}", operation_id=name
+            ),
+        )
+    return tuple(observed[name] for name in sorted(observed))
+
+
+def _family_plans(
+    adapted: Adapted, profile: Any, target_observations: Any
+) -> Sequence[CandidateFamilyPlan] | None:
+    """Hint each WRONG_TIMING candidate with the prior read the analysis declares.
+
+    Only ``prior_read`` families are offered, so every other candidate keeps
+    its single plain candidate and the plans stay aligned one to one. Without
+    declared priors there are no plans and the run is unchanged.
+    """
+    if not adapted.fsm.priors:
+        return None
+    observed = _observed_operations(adapted, profile)
+    by_name = {item.operation_id: item for item in observed}
+    state = StateIndex.from_fact_values(
+        target_observation_fact_values(target_observations)
+    )
+
+    def families_for(action_id: str) -> tuple[ConditionFamily, ...]:
+        operation = by_name.get(adapted.operations.get(action_id, ""))
+        if operation is None:
+            return ()
+        return tuple(
+            family
+            for family in derive_condition_families(
+                operation,
+                observed,
+                state,
+                fsm_priors=adapted.fsm.priors,
+                fsm_downstream=adapted.fsm.downstream,
+            )
+            if family.kind == "prior_read"
+        )
+
+    plan = expand_family_candidates(adapted.run_input.candidates, families_for)
+    return plan.candidates
+
+
 def run_generation(
     inputs: GenerateInputs, llm_client: Any | None = None
 ) -> GenerateResult:
@@ -232,6 +340,9 @@ def run_generation(
             control_structure=adapted.run_input.control,
             loss_analysis=adapted.run_input.losses,
             run_dir=output_dir,
+            condition_families=_family_plans(
+                adapted, profile, inputs.target_observations
+            ),
             max_workers=inputs.max_workers,
             scenario_contexts=contexts,
             execution_target_profile=profile,
