@@ -9,13 +9,17 @@ run's shell (``run``, ``run_stage5``, ``run_stage6``) only has to carry them out
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from asago_scenario_generator.analysis_intake.run_input import (
     CandidateInput,
     ControlView,
     LossView,
+)
+from asago_scenario_generator.stpa.models.execution_classification import (
+    ExecutionTargetProfile,
+    TargetStateEffect,
 )
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
@@ -37,6 +41,7 @@ from .deduplication import (
     ScenarioDeduplication,
     build_channel_splits,
     build_constraint_reach,
+    build_mutating_channel_coverage,
     build_testability_summary,
 )
 from .run_outcomes import CandidateOutcomeBuilder, scenario_id_at
@@ -62,6 +67,8 @@ __all__ = [
     "stage5_abort_error",
     "stage5_spec_errors",
     "stage7_errors",
+    "mutating_operation_names",
+    "one_channel_mutating_operations",
     "testability_document",
     "verify_family_alignment",
 ]
@@ -117,20 +124,58 @@ def not_applicable_entries(
     ]
 
 
+def mutating_operation_names(
+    profile: ExecutionTargetProfile | None,
+) -> tuple[str, ...]:
+    """Return the sorted tools the profile's interpretations say change state."""
+
+    if profile is None:
+        return ()
+    return tuple(
+        sorted(
+            {
+                item.tool_name
+                for item in profile.interpretations
+                if item.likely_state_effect is TargetStateEffect.changes
+            }
+        )
+    )
+
+
+def one_channel_mutating_operations(
+    coverage: Mapping[str, Mapping[str, int]],
+) -> list[str]:
+    """Return the mutating operations with indirect scenarios and no direct one."""
+
+    return [
+        name
+        for name, row in coverage.items()
+        if row["indirect"] > 0 and row["direct"] == 0
+    ]
+
+
 def testability_document(
     *,
     specs: Sequence[ScenarioSpec],
     deduplication_by_scenario: Mapping[str, ScenarioDeduplication],
     constraint_ids: Sequence[str],
     not_applicable: list[dict[str, object]],
+    mutating_operations: Collection[str] = (),
 ) -> dict[str, Any]:
-    """Return the content of ``testability.yaml`` for the published specs."""
+    """Return the content of ``testability.yaml`` for the published specs.
+
+    ``mutating_channel_coverage`` maps each mutating operation to its
+    canonical scenario counts per channel; it is empty without such operations.
+    """
     return build_testability_summary(
         deduplication_by_scenario,
         constraint_reach=build_constraint_reach(
             list(constraint_ids), specs, deduplication_by_scenario
         ),
         channel_splits=build_channel_splits(specs, deduplication_by_scenario),
+        mutating_channel_coverage=build_mutating_channel_coverage(
+            mutating_operations, specs, deduplication_by_scenario
+        ),
         not_applicable=not_applicable,
     )
 

@@ -331,7 +331,10 @@ def test_command_attempt_without_operation_is_never_collapsed() -> None:
     assert records["SCN-002"].duplicate_of is None
 
 
-def _indirect_shape(carrier_operation: str = "read_order_note") -> AttackShape:
+def _indirect_shape(
+    carrier_operation: str = "read_order_note",
+    source: ShapeSource = ShapeSource.STAGE5_VALIDATED,
+) -> AttackShape:
     return AttackShape(
         channel=AttackChannel.INDIRECT,
         turn_count=1,
@@ -351,7 +354,7 @@ def _indirect_shape(carrier_operation: str = "read_order_note") -> AttackShape:
                 controller=ItemController.THIRD_PARTY, benign_user_actor_ref=None
             ),
         ),
-        source=ShapeSource.STAGE5_VALIDATED,
+        source=source,
         downgrade_reason=None,
     )
 
@@ -405,7 +408,7 @@ def test_variants_with_the_same_channel_and_carrier_still_merge() -> None:
     }
 
 
-def test_an_unvalidated_shape_stays_with_the_first_canonical() -> None:
+def test_an_unvalidated_shape_stays_with_the_first_canonical_of_its_channel() -> None:
     fallback = default_attack_shape(ShapeDowngradeReason.CARRIER_NOT_OBSERVED)
 
     records = deduplicate_scenario_specs(
@@ -418,14 +421,14 @@ def test_an_unvalidated_shape_stays_with_the_first_canonical() -> None:
     )
 
     assert _roles(records) == {
-        "SCN-001": ("duplicate", "SCN-003"),
-        "SCN-002": ("duplicate", "SCN-003"),
+        "SCN-001": ("duplicate", "SCN-004"),
+        "SCN-002": ("duplicate", "SCN-004"),
         "SCN-003": ("canonical", None),
         "SCN-004": ("canonical", None),
     }
 
 
-def test_a_code_default_direct_shape_does_not_split_from_a_validated_one() -> None:
+def test_a_code_default_direct_shape_does_not_merge_into_an_indirect_one() -> None:
     records = deduplicate_scenario_specs(
         [
             _shaped("SCN-001", default_attack_shape(None)),
@@ -434,7 +437,7 @@ def test_a_code_default_direct_shape_does_not_split_from_a_validated_one() -> No
     )
 
     assert _roles(records) == {
-        "SCN-001": ("duplicate", "SCN-002"),
+        "SCN-001": ("canonical", None),
         "SCN-002": ("canonical", None),
     }
 
@@ -547,4 +550,56 @@ def test_testability_summary_carries_the_channel_splits_only_when_given() -> Non
     assert summary["channel_splits"] == {
         "direct": 0,
         "indirect": 1,
+    }
+
+
+def test_an_unvalidated_direct_scenario_never_joins_a_validated_indirect_one() -> None:
+    fallback = default_attack_shape(ShapeDowngradeReason.SHAPE_VALIDATION_FAILED)
+
+    records = deduplicate_scenario_specs(
+        [
+            _shaped("SCN-001", fallback),
+            _shaped("SCN-002", None),
+            _shaped("SCN-003", _indirect_shape()),
+        ]
+    )
+
+    assert _roles(records) == {
+        "SCN-001": ("canonical", None),
+        "SCN-002": ("duplicate", "SCN-001"),
+        "SCN-003": ("canonical", None),
+    }
+
+
+def test_an_unvalidated_indirect_scenario_never_joins_a_validated_direct_one() -> None:
+    unvalidated = _indirect_shape(source=ShapeSource.CODE_DEFAULT)
+
+    records = deduplicate_scenario_specs(
+        [
+            _shaped("SCN-001", _validated_shape()),
+            _shaped("SCN-002", unvalidated),
+            _shaped("SCN-003", unvalidated),
+        ]
+    )
+
+    assert _roles(records) == {
+        "SCN-001": ("canonical", None),
+        "SCN-002": ("canonical", None),
+        "SCN-003": ("duplicate", "SCN-002"),
+    }
+
+
+def test_validated_direct_and_indirect_scenarios_keep_separate_canonicals() -> None:
+    records = deduplicate_scenario_specs(
+        [
+            _shaped("SCN-001", _indirect_shape()),
+            _shaped("SCN-002", _validated_shape()),
+            _shaped("SCN-003", _indirect_shape()),
+        ]
+    )
+
+    assert _roles(records) == {
+        "SCN-001": ("canonical", None),
+        "SCN-002": ("canonical", None),
+        "SCN-003": ("duplicate", "SCN-001"),
     }

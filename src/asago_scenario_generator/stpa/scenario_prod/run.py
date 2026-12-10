@@ -16,6 +16,7 @@ coverage gaps, input hashes, and prompt hashes.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,7 +76,9 @@ from .narration import (
 from .presentation import render_scenario_presentation
 from .run_decisions import (
     condition_families_document,
+    mutating_operation_names,
     not_applicable_entries,
+    one_channel_mutating_operations,
     stage7_errors,
     testability_document,
     verify_family_alignment,
@@ -115,6 +118,8 @@ from .target_observations import (
     TARGET_OBSERVATIONS_FILENAME,
     TargetObservationSnapshot,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TEMPERATURE = LLM_DEFAULT_TEMPERATURE
 TESTABILITY_FILENAME = "testability.yaml"
@@ -398,6 +403,18 @@ def _narrate(
     }
 
 
+def _warn_one_channel_mutating_operations(
+    coverage: Mapping[str, Mapping[str, int]],
+) -> None:
+    """Warn, without failing the run, of mutating operations only indirect reaches."""
+    for name in one_channel_mutating_operations(coverage):
+        logger.warning(
+            "mutating operation %s has %d indirect and no direct scenario",
+            name,
+            coverage[name]["indirect"],
+        )
+
+
 def _write_report(path: Path, document: Mapping[str, Any]) -> None:
     path.write_text(
         yaml.safe_dump(dict(document), sort_keys=False, allow_unicode=True),
@@ -469,18 +486,18 @@ def _run_stages_5_and_6(
         shaped_by_id.get(spec.scenario_id, spec) for spec in scenario_specs
     ]
     deduplication_by_scenario = deduplicate_scenario_specs(deduplicated_specs)
-    _write_report(
-        run_dir / TESTABILITY_FILENAME,
-        testability_document(
-            specs=deduplicated_specs,
-            deduplication_by_scenario=deduplication_by_scenario,
-            constraint_ids=[
-                constraint.constraint_id
-                for constraint in inputs.loss_analysis.security_constraints
-            ],
-            not_applicable=not_applicable_entries(builders, inputs.condition_families),
-        ),
+    testability = testability_document(
+        specs=deduplicated_specs,
+        deduplication_by_scenario=deduplication_by_scenario,
+        constraint_ids=[
+            constraint.constraint_id
+            for constraint in inputs.loss_analysis.security_constraints
+        ],
+        not_applicable=not_applicable_entries(builders, inputs.condition_families),
+        mutating_operations=mutating_operation_names(inputs.execution_target_profile),
     )
+    _write_report(run_dir / TESTABILITY_FILENAME, testability)
+    _warn_one_channel_mutating_operations(testability["mutating_channel_coverage"])
     if inputs.condition_families is not None:
         _write_condition_families(
             run_dir, builders, inputs.condition_families, scenario_specs

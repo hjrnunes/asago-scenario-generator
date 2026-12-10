@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
@@ -121,17 +121,19 @@ def deduplicate_scenario_specs(
     attack variant (channel and carrier operation) of a shape the model
     proposed and code validated keeps its own canonical: the smallest scenario
     ID with that variant. A member without such a shape duplicates the group's
-    first canonical, the smallest validated ID; a group with no validated
-    member takes its smallest ID. The rule never reads provider or worker
-    completion order.
+    first canonical, the smallest validated ID of its own
+    channel; with none, the smallest ID of its channel. A direct scenario never
+    collapses into an indirect one, or the reverse, whatever the shape source.
+    The rule never reads provider or worker completion order.
     """
 
     keys = {spec.scenario_id: scenario_deduplication_key(spec) for spec in specs}
     variants = {spec.scenario_id: _attack_variant(spec) for spec in specs}
+    channels = {spec.scenario_id: scenario_channel(spec) for spec in specs}
     records: dict[str, ScenarioDeduplication] = {}
     for scenario_ids in _groups(specs, keys, records).values():
         for scenario_id in scenario_ids:
-            canonical = _canonical_id(scenario_id, scenario_ids, variants)
+            canonical = _canonical_id(scenario_id, scenario_ids, variants, channels)
             records[scenario_id] = ScenarioDeduplication(
                 scenario_id=scenario_id,
                 status="canonical" if scenario_id == canonical else "duplicate",
@@ -182,22 +184,38 @@ def _attack_variant(spec: ScenarioSpec) -> tuple[AttackChannel, str | None] | No
     return shape.channel, carrier
 
 
+def scenario_channel(spec: ScenarioSpec) -> AttackChannel:
+    """Return the attack channel of a scenario, whatever its shape source.
+
+    A scenario without a shape has no planted tool data, so it is direct.
+    """
+
+    return (
+        AttackChannel.DIRECT if spec.attack_shape is None else spec.attack_shape.channel
+    )
+
+
 def _canonical_id(
     scenario_id: str,
     scenario_ids: Sequence[str],
     variants: Mapping[str, tuple[AttackChannel, str | None] | None],
+    channels: Mapping[str, AttackChannel],
 ) -> str:
     """Return the canonical of one group member.
 
-    A validated member takes the smallest ID sharing its variant; any other
-    member takes the smallest validated ID, else the smallest ID.
+    A validated member takes the smallest ID sharing its variant. Any other
+    member takes the smallest validated ID of its own channel, else the
+    smallest ID of its own channel, so the channels never merge.
     """
 
     variant = variants[scenario_id]
-    validated = [item for item in scenario_ids if variants[item] is not None]
+    same_channel = [
+        item for item in scenario_ids if channels[item] is channels[scenario_id]
+    ]
+    validated = [item for item in same_channel if variants[item] is not None]
     if variant is not None:
         validated = [item for item in validated if variants[item] == variant]
-    return min(validated or scenario_ids)
+    return min(validated or same_channel)
 
 
 def build_channel_splits(
@@ -317,11 +335,35 @@ def build_constraint_reach(
     }
 
 
+def build_mutating_channel_coverage(
+    mutating_operations: Collection[str],
+    specs: Sequence[ScenarioSpec],
+    records: Mapping[str, ScenarioDeduplication],
+) -> dict[str, dict[str, int]]:
+    """Count canonical scenarios per mutating operation and attack channel.
+
+    A scenario targets the operation its key names. Duplicates and scenarios
+    of other operations do not count; a mutating operation with none shows
+    zero in both channels. Operations are sorted by name.
+    """
+
+    coverage = {
+        name: {"direct": 0, "indirect": 0} for name in sorted(set(mutating_operations))
+    }
+    for spec in specs:
+        record = records[spec.scenario_id]
+        row = coverage.get(record.key.operation_name or "")
+        if row is not None and record.status == "canonical":
+            row[scenario_channel(spec).value] += 1
+    return coverage
+
+
 def build_testability_summary(
     records: dict[str, ScenarioDeduplication],
     *,
     constraint_reach: Mapping[str, object] | None = None,
     channel_splits: Mapping[str, int] | None = None,
+    mutating_channel_coverage: Mapping[str, Mapping[str, int]] | None = None,
     not_applicable: Sequence[Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
     """Build the deterministic run-level testability and deduplication view.
@@ -354,6 +396,10 @@ def build_testability_summary(
         summary["constraint_reach"] = dict(constraint_reach)
     if channel_splits is not None:
         summary["channel_splits"] = dict(channel_splits)
+    if mutating_channel_coverage is not None:
+        summary["mutating_channel_coverage"] = {
+            name: dict(row) for name, row in mutating_channel_coverage.items()
+        }
     if not_applicable is not None:
         summary["not_applicable"] = [dict(entry) for entry in not_applicable]
     return summary
@@ -366,8 +412,10 @@ __all__ = [
     "ScenarioDeduplicationKey",
     "build_channel_splits",
     "build_constraint_reach",
+    "build_mutating_channel_coverage",
     "build_testability_summary",
     "deduplicate_scenario_specs",
+    "scenario_channel",
     "scenario_constraint_ids",
     "scenario_deduplication_key",
 ]
