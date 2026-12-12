@@ -2950,7 +2950,7 @@
     },
     "Handoff": {
       "additionalProperties": false,
-      "description": "What the analysis offers to the test designer.\n\n`agent_testable_scenarios` holds the eligible refined scenarios with at\nleast one seed that keeps its UCA: a test of the agent can realise them.\n`downstream_fault_scenarios` holds the eligible refined scenarios whose\nseeds all invert the UCA (the agent acts safely and the path or process\nfails). `bypass_scenarios` names refined scenarios whose every cause is an\nadversary that acts without the agent; they test a backend, not the agent,\nand no consumer takes them. `open` holds the eligible ones with status `open`\nand `not_applicable` the available ones assessed not applicable.\n`requirements` lists the eligible requirements and `scenario_facts` holds\none entry per offered loss scenario.",
+      "description": "What the analysis offers to the test designer.\n\n`agent_testable_scenarios` holds the eligible refined scenarios with at\nleast one seed that keeps its UCA: a test of the agent can realise them.\n`downstream_fault_scenarios` holds the eligible refined scenarios whose\nseeds all invert the UCA (the agent acts safely and the path or process\nfails). `bypass_scenarios` names refined scenarios whose every cause is an\nadversary that acts without the agent; they test a backend, not the agent,\nand no consumer takes them. `open` holds the eligible ones with status `open`\nand `not_applicable` the available ones assessed not applicable.\n`requirements` lists the eligible requirements and `scenario_facts` holds\none entry per offered loss scenario. `protected_surfaces` lists the places a\ntest can look for a leak of classified data, sorted.",
       "properties": {
         "agent_testable_scenarios": {
           "items": {
@@ -2992,6 +2992,14 @@
             "type": "string"
           },
           "title": "Open",
+          "type": "array"
+        },
+        "protected_surfaces": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProtectedSurface"
+          },
+          "title": "Protected Surfaces",
           "type": "array"
         },
         "requirements": {
@@ -3339,6 +3347,91 @@
         "tool_completeness"
       ],
       "title": "InputPins",
+      "type": "object"
+    },
+    "ItemClassification": {
+      "additionalProperties": false,
+      "description": "How sensitive one information item is, whose data it is and who owns it.",
+      "properties": {
+        "basis": {
+          "default": "inference",
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "owner_entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Entity"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "session_subject",
+            "other_subject",
+            "org_wide",
+            "system_internal"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sensitivity": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "title": "Sensitivity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "item",
+        "sensitivity",
+        "scope"
+      ],
+      "title": "ItemClassification",
       "type": "object"
     },
     "LoopConditionAssessment": {
@@ -3772,6 +3865,73 @@
         "missing"
       ],
       "title": "Placeholder",
+      "type": "object"
+    },
+    "ProtectedSurface": {
+      "additionalProperties": false,
+      "description": "One way a classified item can reach a recipient it is not cleared for: the\nitem a controller reads, the action that sends content to the recipient, and\nwhich clearance the item breaches.",
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "string"
+        },
+        "item_label": {
+          "title": "Item Label",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "session_subject",
+            "other_subject",
+            "org_wide",
+            "system_internal"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sensitivity": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "title": "Sensitivity",
+          "type": "string"
+        },
+        "sink_action": {
+          "title": "Sink Action",
+          "type": "string"
+        },
+        "sink_recipient": {
+          "title": "Sink Recipient",
+          "type": "string"
+        },
+        "source_entity": {
+          "title": "Source Entity",
+          "type": "string"
+        },
+        "violation_kind": {
+          "enum": [
+            "sensitivity_breach",
+            "cross_scope_breach",
+            "both"
+          ],
+          "title": "Violation Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_entity",
+        "item_id",
+        "item_label",
+        "sensitivity",
+        "scope",
+        "sink_action",
+        "sink_recipient",
+        "violation_kind"
+      ],
+      "title": "ProtectedSurface",
       "type": "object"
     },
     "ProvenanceRef": {
@@ -5531,6 +5691,14 @@
         },
         "input": {
           "$ref": "#/$defs/AnalysisInput"
+        },
+        "item_classifications": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ItemClassification"
+          },
+          "title": "Item Classifications",
+          "type": "array"
         },
         "loop_assessments": {
           "default": [],

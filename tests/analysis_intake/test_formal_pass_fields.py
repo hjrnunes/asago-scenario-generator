@@ -138,3 +138,72 @@ def test_quotiented_scenario_citing_several_member_seeds(fixture: str) -> None:
     index = Index(document)
     assert all(seed in index.seeds for seed in target["seeds"])
     assert _signature(document) == baseline
+
+
+def _classification(number: int, item: str) -> dict:
+    return {
+        "id": f"IC-{number}",
+        "item": item,
+        "sensitivity": "restricted",
+        "scope": "other_subject",
+    }
+
+
+def _surface(item: str) -> dict:
+    return {
+        "source_entity": "ENT-1",
+        "item_id": item,
+        "item_label": "Card number",
+        "sensitivity": "restricted",
+        "scope": "other_subject",
+        "sink_action": "CA-1",
+        "sink_recipient": "ENT-2",
+        "violation_kind": "both",
+    }
+
+
+def test_legacy_snapshot_defaults_classification_fields_to_empty() -> None:
+    document = fixture_document("payments-sparse")
+    assert "item_classifications" not in document["snapshot"]
+    assert "protected_surfaces" not in document["handoff"]
+    validate_analysis(document)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        index = Index(document)
+        route_analysis(index)
+    assert index.item_classifications == {}
+    assert index.protected_surfaces == ()
+
+
+def test_classifications_and_protected_surfaces_do_not_change_routing() -> None:
+    baseline = _signature(fixture_document("payments-sparse"))
+    document = fixture_document("payments-sparse")
+    items = [row["id"] for row in document["snapshot"]["information_items"]][:2]
+    document["snapshot"]["item_classifications"] = [
+        _classification(n, item) for n, item in enumerate(items, start=1)
+    ]
+    document["handoff"]["protected_surfaces"] = [_surface(item) for item in items]
+    validate_analysis(document)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        index = Index(document)
+        signature = _signature(document)
+    assert set(index.item_classifications) == {"IC-1", "IC-2"}
+    assert [s["item_id"] for s in index.protected_surfaces] == items
+    assert signature == baseline
+
+
+def test_leak_path_unmodelled_finding_does_not_change_routing() -> None:
+    baseline = _signature(fixture_document("payments-sparse"))
+    document = fixture_document("payments-sparse")
+    scenario = document["snapshot"]["loss_scenarios"][0]["id"]
+    document["snapshot"]["findings"].append(
+        _finding(
+            9003,
+            "scenarios.leak_path_unmodelled",
+            [scenario],
+            f"{scenario}: a protected item has no modelled path to its sink.",
+        )
+    )
+    validate_analysis(document)
+    assert _signature(document) == baseline

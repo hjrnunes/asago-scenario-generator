@@ -16,7 +16,7 @@ SCHEMA_FILENAME = "stpa-analysis-v1.schema.json"
 SCHEMA_VERSION = "stpa-analysis-v1"
 # Recorded in schema/PIN.txt too; a test keeps both in step with the file.
 PINNED_SCHEMA_SHA256 = (
-    "0615adaba3807bc19bdff57f81d79816c48ba5853e19a88e8a07f2f8d8fb746e"
+    "9b40e25e04e3e434d85c51efb6e7aff0ff5370d647e5f3a87f3554a226ade8dd"
 )
 
 

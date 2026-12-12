@@ -51,6 +51,9 @@ class Index:
         )
         self.has_tool_catalog = catalog is not None
         self.responsibilities = _by_id(snap.get("responsibilities", []))
+        # Absent on analyses recorded before the formal pass.
+        self.item_classifications = _by_id(snap.get("item_classifications", []))
+        self.protected_surfaces = tuple(self.handoff.get("protected_surfaces", ()))
 
     def snapshot_responsibility(self, identifier: str) -> str:
         return self.responsibilities[identifier]["statement"]
