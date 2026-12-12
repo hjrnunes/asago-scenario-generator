@@ -5723,6 +5723,14 @@
           "title": "Values",
           "type": "array"
         },
+        "variable_dynamics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/VarDynamics"
+          },
+          "title": "Variable Dynamics",
+          "type": "array"
+        },
         "variables": {
           "default": [],
           "items": {
@@ -6465,6 +6473,76 @@
         "basis"
       ],
       "title": "ValueOrder",
+      "type": "object"
+    },
+    "VarDynamics": {
+      "additionalProperties": false,
+      "description": "Where one process-model variable's value comes from and what it holds\nwhen a session starts. Empty `initial_values` say nothing is known about the\nstart, so no reachability check may rely on the variable.",
+      "properties": {
+        "basis": {
+          "default": "inference",
+          "enum": [
+            "source",
+            "inference",
+            "assumption"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "initial_values": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Initial Values",
+          "type": "array"
+        },
+        "origin": {
+          "enum": [
+            "user_turn",
+            "tool_data",
+            "action_effect",
+            "deployment_config"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "rev": {
+          "default": 0,
+          "title": "Rev",
+          "type": "integer"
+        },
+        "variable": {
+          "title": "Variable",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "variable",
+        "origin"
+      ],
+      "title": "VarDynamics",
       "type": "object"
     },
     "VarEffect": {
