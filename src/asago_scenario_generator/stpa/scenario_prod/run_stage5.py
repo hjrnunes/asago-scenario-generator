@@ -262,6 +262,9 @@ def _generate_spec(
             condition_family=plan.family if plan is not None else None,
             context_row=plan.context_row if plan is not None else None,
             assembly=assembly,
+            stpa_runtime_established=bool(
+                (inputs.stpa_runtime_established or {}).get(context.ica.ica_id, False)
+            ),
         )
     except ScenarioAssemblyError as exc:
         stage_errors.append(f"Stage 5: {exc}")

@@ -354,6 +354,7 @@ def run_generation(
             belief_projector=project,
             shape_locks=_shape_locks(adapted),
             content_surface=_content_surface(adapted),
+            stpa_runtime_established=adapted.stpa_runtime_established,
             handoff_taxonomy=HandoffTaxonomyInputs(
                 atlas_release=ATLAS_RELEASE, references_by_loss={}
             ),

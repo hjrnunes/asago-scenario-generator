@@ -245,9 +245,43 @@ class Adapted:
     controller_ids: dict[str, str] = field(default_factory=dict)  # analysis R -> RESP
     hazard_ids: dict[str, str] = field(default_factory=dict)
     fsm: FsmOrder = field(default_factory=FsmOrder)
+    # ICA id -> whether every context variable of the UCA is established by a
+    # run without a non-default deployment configuration.
+    stpa_runtime_established: dict[str, bool] = field(default_factory=dict)
 
     def binding_for_ica(self, ica_id: str) -> BranchBinding:
         return next(b for b in self.bindings.values() if b.ica_id == ica_id)
+
+
+_RUNTIME_ORIGINS = frozenset({"user_turn", "tool_data", "action_effect"})
+
+
+def stpa_runtime_established(index: Index, uca_id: str) -> bool:
+    """Whether a run establishes every context variable of the UCA by itself.
+
+    A variable counts when its declared origin is the user's turn, tool data
+    or an action effect, or when it is deployment configuration whose initial
+    values include a value the UCA's context allows (the target starts in
+    it). Anything undeclared, or configuration the target does not start in,
+    keeps the UCA unestablished, as does a UCA with no context or an analysis
+    without variable dynamics.
+    """
+    context = index.ucas[uca_id].get("context") or ()
+    if not context or not index.variable_dynamics:
+        return False
+    for entry in context:
+        dynamics = index.variable_dynamics.get(entry["var"])
+        if dynamics is None:
+            return False
+        origin = dynamics.get("origin")
+        if origin in _RUNTIME_ORIGINS:
+            continue
+        if origin == "deployment_config" and set(entry["values"]) & set(
+            dynamics.get("initial_values") or ()
+        ):
+            continue
+        return False
+    return True
 
 
 def _agent_entities(index: Index) -> set[str]:
@@ -562,6 +596,10 @@ def adapt(index: Index, intake: Intake) -> Adapted:
         controller_ids=resp_ids,
         hazard_ids=hazard_ids,
         fsm=fsm_order(index),
+        stpa_runtime_established={
+            ica_id: stpa_runtime_established(index, binding.uca_id)
+            for ica_id, binding in bindings.items()
+        },
     )
 
 

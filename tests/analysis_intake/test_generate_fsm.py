@@ -21,7 +21,9 @@ from .stub_client import StubClient
 PRIOR = "lookup_account"
 
 
-def _run(tmp_path: Path, monkeypatch, fsm: FsmOrder | None) -> dict:
+def _run(
+    tmp_path: Path, monkeypatch, fsm: FsmOrder | None, mark_alternate: bool = False
+) -> dict:
     document = with_read_catalog(fixture_document("payments-sparse"))
     monkeypatch.setattr(driver, "load_analysis", lambda path: copy.deepcopy(document))
     captured: dict = {}
@@ -30,6 +32,11 @@ def _run(tmp_path: Path, monkeypatch, fsm: FsmOrder | None) -> dict:
         adapted = real_adapt(index, intake)
         if fsm is not None:
             adapted.fsm = fsm
+        if mark_alternate:
+            adapted.stpa_runtime_established = {
+                ica_id: number % 2 == 0
+                for number, ica_id in enumerate(sorted(adapted.bindings))
+            }
         captured["adapted"] = adapted
         return adapted
 
@@ -37,6 +44,7 @@ def _run(tmp_path: Path, monkeypatch, fsm: FsmOrder | None) -> dict:
 
     def spy(**kwargs):
         captured["condition_families"] = kwargs["condition_families"]
+        captured["run_sp3_marks"] = kwargs["stpa_runtime_established"]
         return real_sp3(**kwargs)
 
     monkeypatch.setattr(driver, "adapt", adapt)
@@ -80,3 +88,24 @@ def test_no_declared_priors_leaves_the_run_unplanned(
     assert captured["adapted"].fsm.priors == {}
     assert captured["condition_families"] is None
     assert not (tmp_path / CONDITION_FAMILIES_FILENAME).exists()
+
+
+def test_runtime_established_reaches_each_stage5_context(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from asago_scenario_generator.stpa.scenario_prod import run_stage5
+
+    seen: dict[str, bool] = {}
+    real_generate = run_stage5.generate_bdi_for_context
+
+    def spy(llm_client, context, *args, **kwargs):
+        seen[context.ica.ica_id] = kwargs["stpa_runtime_established"]
+        return real_generate(llm_client, context, *args, **kwargs)
+
+    monkeypatch.setattr(run_stage5, "generate_bdi_for_context", spy)
+    captured = _run(tmp_path, monkeypatch, None, mark_alternate=True)
+    marks = captured["adapted"].stpa_runtime_established
+    assert set(marks) == set(captured["adapted"].bindings)
+    assert True in marks.values() and False in marks.values()
+    assert seen == marks
+    assert captured["run_sp3_marks"] == marks

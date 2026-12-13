@@ -44,11 +44,17 @@ def context_gate_code(
     *,
     failure_kind: str | None,
     indirect: bool,
+    stpa_runtime_established: bool = False,
 ) -> str | None:
-    """Return the code that withdraws the claim, or ``None`` when none applies."""
+    """Return the code that withdraws the claim, or ``None`` when none applies.
+
+    ``stpa_runtime_established`` says the analysis declares every context
+    variable of the UCA as set by the run itself or as the target's default
+    configuration, so a model's ``unseeded_target_state`` does not withdraw it.
+    """
 
     kinds = {item.establishment for item in preconditions}
-    if "unseeded_target_state" in kinds:
+    if "unseeded_target_state" in kinds and not stpa_runtime_established:
         return UNSEEDED_TARGET_STATE_CODE
     if (
         failure_kind == _MISSING_CALL

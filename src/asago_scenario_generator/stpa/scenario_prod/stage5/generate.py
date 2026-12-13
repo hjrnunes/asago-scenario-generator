@@ -140,6 +140,7 @@ def generate_bdi_for_context(
     *,
     assembly: ScenarioAssembly,
     context_row: CitedContextRow | None = None,
+    stpa_runtime_established: bool = False,
 ) -> tuple[ScenarioSpec | None, str | None]:
     """Generate one Stage 5 ScenarioSpec, or the error that prevented it.
 
@@ -185,6 +186,7 @@ def generate_bdi_for_context(
         condition_family=condition_family,
         context_row=context_row,
         assembly=assembly,
+        stpa_runtime_established=stpa_runtime_established,
     )
 
 
@@ -233,6 +235,7 @@ def _generate_semantics(
     condition_family: ConditionFamily | None,
     assembly: ScenarioAssembly,
     context_row: CitedContextRow | None = None,
+    stpa_runtime_established: bool = False,
 ) -> tuple[ScenarioSpec | None, str | None]:
     """Request, validate, and compile scenario semantics and evidence only.
 
@@ -308,6 +311,7 @@ def _generate_semantics(
                 getattr(outcome, "context_preconditions", ()),
                 failure_kind=getattr(failure_call, "kind", None),
                 indirect=_is_indirect(scenario_context),
+                stpa_runtime_established=stpa_runtime_established,
             )
             if gate
             else None
@@ -372,6 +376,7 @@ def _generate_semantics(
             indirect=_is_indirect(scenario_context),
             carrier_operation=_carrier_operation(scenario_context),
             preconditions=getattr(draft.unsafe_outcome, "context_preconditions", ()),
+            stpa_runtime_established=stpa_runtime_established,
         )
         final, route, routing, binding = draft, None, (), None
         if routed is not None:

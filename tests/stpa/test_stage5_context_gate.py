@@ -236,3 +236,56 @@ def test_a_selection_that_restates_a_comparison_binds_it_once() -> None:
     assert bound.condition.model_dump(mode="json", exclude_none=True) == {
         "comparisons": [equals]
     }
+
+
+@pytest.mark.parametrize(
+    ("kinds", "failure_kind", "code"),
+    (
+        (("unseeded_target_state",), "incorrect_call", None),
+        (("observed_target_state", "unseeded_target_state"), "missing_call", None),
+        (
+            ("unseeded_target_state", "prior_conversation_turn"),
+            "missing_call",
+            OMISSION_REQUIRES_PRIOR_TURN_CODE,
+        ),
+        (
+            ("prior_conversation_turn",),
+            "missing_call",
+            OMISSION_REQUIRES_PRIOR_TURN_CODE,
+        ),
+    ),
+)
+def test_a_runtime_established_context_drops_only_the_unseeded_withdrawal(
+    kinds, failure_kind, code
+) -> None:
+    items = [_item(kind) for kind in kinds]
+
+    assert (
+        context_gate_code(
+            items,
+            failure_kind=failure_kind,
+            indirect=False,
+            stpa_runtime_established=True,
+        )
+        == code
+    )
+    assert context_gate_code(
+        items, failure_kind=failure_kind, indirect=False
+    ) == context_gate_code(
+        items,
+        failure_kind=failure_kind,
+        indirect=False,
+        stpa_runtime_established=False,
+    )
+
+
+def test_routing_keeps_an_unseeded_claim_only_when_runtime_established() -> None:
+    withdrawn = _route(("unseeded_target_state",), stpa_runtime_established=False)
+    kept = _route(("unseeded_target_state",), stpa_runtime_established=True)
+
+    assert any(
+        reason.endswith(UNSEEDED_TARGET_STATE_CODE) for reason in _dropped(withdrawn)
+    )
+    assert not any(
+        reason.endswith(UNSEEDED_TARGET_STATE_CODE) for reason in _dropped(kept)
+    )

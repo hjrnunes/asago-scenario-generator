@@ -153,6 +153,7 @@ def run_sp3(
     belief_projector: BeliefProjector | None = None,
     shape_locks: Mapping[str, ShapeLock] | None = None,
     content_surface: ContentSurfaceFacts | None = None,
+    stpa_runtime_established: Mapping[str, bool] | None = None,
 ) -> SP3RunResult:
     """Run the full SP3 pipeline: Stage 5 → Stage 6 → Stage 7.
 
@@ -223,6 +224,11 @@ def run_sp3(
             the run writes ``cross-scenario-conflicts.yaml``. ``None`` gives
             no ICA a context, so nothing is withdrawn.
 
+        stpa_runtime_established: Per ICA ID, whether the analysis declares
+            every context variable of the UCA as set by the run or as the
+            target's default configuration; such an ICA is not withdrawn for
+            an ``unseeded_target_state`` precondition. Absent ICAs are ``False``.
+
     Returns:
         An :class:`SP3RunResult` with artifacts and diagnostics.
     """
@@ -270,6 +276,7 @@ def run_sp3(
         belief_projector=belief_projector,
         shape_locks=shape_locks,
         content_surface=content_surface,
+        stpa_runtime_established=stpa_runtime_established,
         max_workers=max_workers,
     )
     (

@@ -58,5 +58,6 @@ class SP3Inputs:
     belief_projector: BeliefProjector | None = None
     shape_locks: Mapping[str, ShapeLock] | None = None
     content_surface: ContentSurfaceFacts | None = None
+    stpa_runtime_established: Mapping[str, bool] | None = None
     # Concurrent model requests in Stage 5 and the narration step; 1 is serial.
     max_workers: int = 1

@@ -164,6 +164,7 @@ def route_without_condition(
     indirect: bool = False,
     carrier_operation: str | None = None,
     preconditions: Sequence[ContextPreconditionDraft] = (),
+    stpa_runtime_established: bool = False,
 ) -> RoutedDraft | None:
     """Move a condition-less command-attempt draft to a claim it can run at.
 
@@ -200,6 +201,7 @@ def route_without_condition(
         preconditions,
         failure_kind=getattr(failure_call, "kind", None),
         indirect=indirect,
+        stpa_runtime_established=stpa_runtime_established,
     )
     if gate is not None:
         return demote_to_analytical(draft, gate)

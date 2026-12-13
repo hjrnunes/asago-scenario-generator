@@ -32,6 +32,8 @@ class Index:
         self.seeds = _by_id(snap.get("seeds", []))
         self.beliefs = _by_id(snap.get("beliefs", []))
         self.variables = _by_id(snap.get("variables", []))
+        # Absent on analyses recorded before variable dynamics; then empty.
+        self.variable_dynamics = _by_id(snap.get("variable_dynamics", []), "variable")
         self.control_actions = _by_id(snap.get("control_actions", []))
         self.control_flows = snap.get("control_flows", [])
         self.tool_elements = _by_id(snap.get("tool_elements", []))
