@@ -245,3 +245,22 @@ def test_slot_content_kind_reaches_the_shape_lock() -> None:
     assert _content_kind("clinical_note") is ContentKind.CLINICAL_NOTE
     assert _content_kind("unlisted_kind") is ContentKind.OTHER
     assert _content_kind(None) is ContentKind.OTHER
+
+
+def test_a_staging_tool_is_not_read_only_for_carrier_resolution() -> None:
+    profile = SimpleNamespace(
+        interpretations=[
+            SimpleNamespace(
+                tool_name="draft_note",
+                likely_state_effect=SimpleNamespace(value="stages"),
+                likely_effect=SimpleNamespace(value="read"),
+            ),
+            SimpleNamespace(
+                tool_name="get_referral",
+                likely_state_effect=SimpleNamespace(value="none"),
+                likely_effect=SimpleNamespace(value="read"),
+            ),
+        ],
+        resources=[],
+    )
+    assert profile_writes(profile) == {"draft_note"}

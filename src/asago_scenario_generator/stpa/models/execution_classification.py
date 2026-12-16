@@ -125,6 +125,9 @@ class TargetStateEffect(str, Enum):
     none = "none"
     may_change = "may_change"
     changes = "changes"
+    # Validates or drafts a reversible proposal for review, without committing
+    # domain state or executing external actions.
+    stages = "stages"
     unknown = "unknown"
 
 

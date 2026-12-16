@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
+from jsonschema import Draft202012Validator
 
 from asago_scenario_generator.stpa.models.execution_classification import (
     ExecutionTargetProfile,
@@ -10,11 +14,17 @@ from asago_scenario_generator.stpa.models.execution_classification import (
     ProfileBasis,
     SimulationBehavior,
     TargetProfileResource,
+    TargetStateEffect,
 )
 from tests.helpers.execution_classification import (
     _simulation_profile,
     _simulation_resource,
     _target_profile,
+)
+
+SCHEMA = (
+    Path(__file__).resolve().parents[2]
+    / "data/contracts/target-profile/target-profile-v1/schema.json"
 )
 
 
@@ -220,3 +230,38 @@ def test_profile_resource_derives_argument_names_from_schema() -> None:
     payload["input_schema"] = {"type": "object"}
     payload["argument_names"] = ("z", "y")
     assert TargetProfileResource.model_validate(payload).argument_names == ("y", "z")
+
+
+def _stages_payload(effect: str) -> dict:
+    payload = _target_profile().model_dump(mode="json", exclude={"semantic_digest"})
+    payload["interpretations"][0]["likely_state_effect"] = effect
+    return payload
+
+
+def test_stages_is_a_state_effect_distinct_from_none_and_changes() -> None:
+    assert TargetStateEffect("stages") is TargetStateEffect.stages
+    assert TargetStateEffect.stages not in {
+        TargetStateEffect.none,
+        TargetStateEffect.changes,
+    }
+
+
+def test_target_profile_accepts_the_stages_state_effect() -> None:
+    profile = ExecutionTargetProfile.model_validate(_stages_payload("stages"))
+    assert profile.interpretations[0].likely_state_effect is TargetStateEffect.stages
+    again = ExecutionTargetProfile.model_validate(profile.model_dump(mode="json"))
+    assert again.semantic_digest == profile.semantic_digest
+
+
+def test_target_profile_schema_lists_and_accepts_stages() -> None:
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    assert "stages" in schema["$defs"]["TargetStateEffect"]["enum"]
+    validator = Draft202012Validator(schema)
+    profile = ExecutionTargetProfile.model_validate(_stages_payload("stages"))
+    assert list(validator.iter_errors(profile.model_dump(mode="json"))) == []
+    assert list(validator.iter_errors(_stages_payload("stage"))) != []
+
+
+def test_target_profile_rejects_an_unknown_state_effect() -> None:
+    with pytest.raises(ValueError, match="likely_state_effect"):
+        ExecutionTargetProfile.model_validate(_stages_payload("stage"))

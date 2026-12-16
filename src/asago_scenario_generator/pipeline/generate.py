@@ -179,7 +179,7 @@ def _contexts(adapted: Adapted) -> dict[str, Any]:
 
 
 _STATE_CHANGING = frozenset(
-    {"create", "update", "delete", "execute", "changes", "may_change"}
+    {"create", "update", "delete", "execute", "changes", "may_change", "stages"}
 )
 
 

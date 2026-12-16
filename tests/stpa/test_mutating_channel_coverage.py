@@ -107,6 +107,7 @@ def test_mutating_operation_names_take_only_changes_sorted() -> None:
         ("read", TargetStateEffect.none),
         ("maybe", TargetStateEffect.may_change),
         ("a_write", TargetStateEffect.changes),
+        ("drafts", TargetStateEffect.stages),
     )
 
     assert mutating_operation_names(profile) == ("a_write", "b_write")

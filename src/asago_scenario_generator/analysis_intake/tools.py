@@ -157,6 +157,8 @@ def _tokens(text: str) -> set[str]:
 _STATE_EFFECTS = frozenset(
     {"create", "update", "delete", "execute", "notify", "escalate"}
 )
+# "stages" drafts a proposal in the target, so the tool is not read-only.
+_STATE_EFFECT_WRITES = frozenset({"changes", "stages"})
 _ROLE_PARTY = {
     "counterparty": "counterparty",
     "operator": "operator_insider",
@@ -175,7 +177,7 @@ def profile_writes(profile: Any) -> frozenset[str]:
     names = set()
     for item in getattr(profile, "interpretations", ()) or ():
         if (
-            item.likely_state_effect.value == "changes"
+            item.likely_state_effect.value in _STATE_EFFECT_WRITES
             or item.likely_effect.value in _STATE_EFFECTS
         ):
             names.add(item.tool_name)
