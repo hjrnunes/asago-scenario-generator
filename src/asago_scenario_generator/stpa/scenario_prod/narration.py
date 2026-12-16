@@ -75,11 +75,11 @@ from .presentation import (
 NARRATION_STAGE = "stage6_narrative"
 NARRATION_STEP = "narrate"
 NARRATIVES_FILENAME = "narratives.json"
-# Four sentences fit the loss-scenario form's four parts. Replies run longer
+# Five sentences fit the loss-scenario form's parts. Replies run longer
 # than the word count the prompt asks for, so the check allows a margin.
-MAX_SENTENCES = 4
-WORDS_ASKED = 75
-MAX_WORDS = 100
+MAX_SENTENCES = 5
+WORDS_ASKED = 90
+MAX_WORDS = 150
 MAX_TITLE_WORDS = 12
 FRAMING = "Test hypothesis, not an observed execution result."
 
@@ -1237,17 +1237,9 @@ def _reason_sentences(
         rule = "it applies a faulty decision rule"
         reason = f"{reason}, and {rule}" if reason else rule
     weak = stated(WEAK_POINTS_PART, [factor.description for factor in factors])
-    weak_text = ""
-    if weak:
-        noun = "weak point is" if len(weak) == 1 else "weak points are"
-        weak_text = f"the {noun} that " + ", and that ".join(weak)
-    if reason and weak_text:
-        return [f"The agent acts unsafely because {reason}; {weak_text}."]
-    if reason:
-        return [f"The agent acts unsafely because {reason}."]
-    if weak_text:
-        return [_sentence(weak_text)]
-    return []
+    sentences = [f"The agent acts unsafely because {reason}."] if reason else []
+    sentences.extend(_sentence(point) for point in weak)
+    return sentences
 
 
 def _fact_clause(

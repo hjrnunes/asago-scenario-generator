@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from asago_scenario_generator.stpa.models.attack_shape import AttackShape
 from asago_scenario_generator.stpa.models.scenario_spec import (
     Adversary,
@@ -33,6 +35,7 @@ from asago_scenario_generator.stpa.scenario_prod.narration import (
     narrate_scenario,
     narration_failures,
     plain,
+    render_narration_prompts,
     render_writeup,
 )
 from asago_scenario_generator.stpa.scenario_prod.run import _narrate
@@ -209,7 +212,7 @@ def test_a_broken_reply_earns_one_correction_that_names_every_broken_rule(
     correction = client.calls[1].user_prompt
     assert "the reply breaks these rules:" in correction
     for rule in (
-        "the paragraph has 1 sentences; write 2 to 4",
+        "the paragraph has 1 sentences; write 2 to 5",
         "sentence 1 cites F99, which the fact list does not have",
         "sentence 1 writes the identifier RESP-1",
         "sentence 1 writes ORD-999, which no fact names",
@@ -342,3 +345,49 @@ def test_narrate_writes_the_sidecar_and_returns_paragraphs_or_fallbacks(
     assert entries["SCN-001"]["source"] == "model"
     assert entries["SCN-001"]["writeup"].startswith("Test hypothesis")
     assert entries["SCN-002"]["deterministic_narrative"].startswith("Test hypothesis")
+
+
+def test_the_narration_budget_is_five_sentences_ninety_asked_one_fifty_allowed() -> (
+    None
+):
+    from asago_scenario_generator.stpa.scenario_prod import narration
+
+    assert narration.MAX_SENTENCES == 5
+    assert narration.WORDS_ASKED == 90
+    assert narration.MAX_WORDS == 150
+    system, _ = render_narration_prompts(build_facts(adversarial()))
+    assert "at most 5 sentences and 90 words" in system
+
+
+def _reply_of(sentences: int, words: int) -> NarrationReply:
+    base, extra = divmod(words, sentences)
+    return NarrationReply.model_validate(
+        {
+            "title": "A title",
+            "sentences": [
+                {
+                    "text": " ".join(["word"] * (base + (i < extra))) + ".",
+                    "facts": ["F1"],
+                }
+                for i in range(sentences)
+            ],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("sentences", "words", "count_rule", "word_rule"),
+    [
+        (5, 150, False, False),
+        (5, 151, False, True),
+        (6, 150, True, False),
+        (2, 150, False, False),
+    ],
+)
+def test_the_sentence_and_word_caps_pass_at_the_limit_and_fail_beyond(
+    sentences: int, words: int, count_rule: bool, word_rule: bool
+) -> None:
+    found = narration_failures(_reply_of(sentences, words), build_facts(adversarial()))
+
+    assert any("sentences; write 2 to 5" in item for item in found) is count_rule
+    assert any("words; use at most 90" in item for item in found) is word_rule

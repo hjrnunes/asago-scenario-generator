@@ -11,7 +11,7 @@ cases:
       - The glossary in the user message says what each one refers to; use its words instead.
       - Write a number in digits only when a fact gives the same digits.
       - Do not quote or invent the words an attacker would send; say what the attacker does.
-      - Use at most 4 sentences and 75 words. Say each point once.
+      - Use at most 5 sentences and 90 words. Say each point once.
       - a title of at most 12 words
       - 'Reply with JSON only, in this shape: {"title": "<title>", "sentences": [{"text": "<one sentence>", "facts": ["<fact identifier>"]}]}'
     ordered:

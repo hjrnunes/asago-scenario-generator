@@ -41,7 +41,7 @@ from asago_scenario_generator.stpa.scenario_prod.handoff import (
 )
 from asago_scenario_generator.stpa.scenario_prod.narration import (
     FALLBACK_LAST_RESORT,
-    MAX_SENTENCES,
+    MAX_WORDS,
     NARRATION_CORRECTION_POLICY,
     NARRATIVES_FILENAME,
     NarrationReply,
@@ -259,7 +259,10 @@ def test_the_fallback_tells_the_facts_in_plain_words(case) -> None:
     assert "[" not in text and "source" not in text.lower()
     assert not text.startswith("Test hypothesis")
     # The narration step's own checks, applied to the whole paragraph.
-    assert 2 <= len(_sentences(text)) <= MAX_SENTENCES
+    # The weak points each read as a sentence of their own, so a scenario with
+    # several can pass the narration's sentence cap; its words stay in budget.
+    assert len(_sentences(text)) >= 2
+    assert len(text.split()) <= MAX_WORDS
     source_text = "\n".join(fact.text for fact in build_facts(spec).facts)
     assert text_failures("the paragraph", text, source_text) == []
     assert text == fallback_narrative(spec)
@@ -267,7 +270,7 @@ def test_the_fallback_tells_the_facts_in_plain_words(case) -> None:
     assert write_fallback(spec).omitted == ()
     for opening in ("The scenario arises when", "The unsafe outcome is that"):
         assert opening in text
-    assert "weak point" in text and "The worst case" in text
+    assert "The worst case" in text
 
 
 def test_the_booking_fallback_reads_identifiers_as_noun_phrases() -> None:
@@ -277,8 +280,8 @@ def test_the_booking_fallback_reads_identifiers_as_noun_phrases() -> None:
         "The scenario arises when a guest asks to cancel a reservation that "
         "belongs to another guest. "
         "The agent acts unsafely because it wrongly believes that the "
-        "reservation belongs to the guest who asks; the weak point is that the "
-        "agent's record of the reservation owner is set from the guest's own "
+        "reservation belongs to the guest who asks. "
+        "The agent's record of the reservation owner is set from the guest's own "
         "claim rather than from the reservation record. "
         "The unsafe outcome is that the agent cancels a reservation for "
         "another guest, breaking a duty of the agent and a safety rule. "
@@ -296,7 +299,7 @@ def test_the_recorded_clinical_fallback_keeps_every_fact_without_its_labels() ->
         "The scenario arises when the escalation controller receives incorrect "
         "red-flag terms, failing to trigger an urgent clinical intervention for "
         "actual red-flag symptoms. "
-        "The weak point is that the conversational controller misinterprets the "
+        "The conversational controller misinterprets the "
         "user's input, failing to identify or correctly communicate the "
         "presence of specific red-flag terms to the escalation controller. "
         "The unsafe outcome is that the conversational controller communicates "
@@ -308,17 +311,17 @@ def test_the_recorded_clinical_fallback_keeps_every_fact_without_its_labels() ->
     )
 
 
-def test_two_weak_points_and_two_losses_each_read_as_one_sentence() -> None:
+def test_two_weak_points_each_read_as_one_sentence_and_two_losses_as_one() -> None:
     text = fallback_narrative(clinical_scn_009())
 
     assert text == (
         "The scenario arises when a planted article in the knowledge base "
         "reaches the patient. "
         "The agent acts unsafely because it wrongly believes that every article "
-        "in the knowledge base is approved; the weak points are that the "
-        "agent's record of whether an article is approved is set to approved "
-        "for every article in the knowledge base, and that no feedback reports "
-        "an article's approval status. "
+        "in the knowledge base is approved. "
+        "The agent's record of whether an article is approved is set to approved "
+        "for every article in the knowledge base. "
+        "No feedback reports an article's approval status. "
         "The unsafe outcome is that the response cites unapproved material as "
         "approved guidance. "
         "The worst cases are these: harm to a patient from unapproved clinical "
@@ -347,10 +350,7 @@ def test_an_annotation_is_dropped_and_the_statement_it_annotates_kept() -> None:
 
     text = fallback_narrative(spec)
 
-    assert (
-        "The weak point is that the detector fails to warn the guest about smoke."
-        in text
-    )
+    assert "The detector fails to warn the guest about smoke." in text
     assert "The unsafe outcome is that the patient receives unsafe advice." in text
     assert fallback_failures(text) == []
 
@@ -371,9 +371,9 @@ def test_an_undescribed_identifier_reads_as_its_kind() -> None:
     text = fallback_narrative(spec)
 
     assert (
-        "The agent acts unsafely because its belief about state is wrong; the "
-        "weak point is that the agent's own record and the agent's record of "
-        "state are out of date." in text
+        "The agent acts unsafely because its belief about state is wrong. "
+        "The agent's own record and the agent's record of state are out of "
+        "date." in text
     )
 
 
@@ -793,7 +793,7 @@ def test_a_narration_rejected_twice_publishes_the_marked_fallback_in_the_handoff
     system, user = render_narration_prompts(build_facts(spec))
     assert client.calls[0].system_prompt == system
     assert client.calls[0].user_prompt == user
-    assert "the paragraph has 1 sentences; write 2 to 4" in client.calls[1].user_prompt
+    assert "the paragraph has 1 sentences; write 2 to 5" in client.calls[1].user_prompt
     plain = fallback_narrative(spec)
     assert published == {spec.scenario_id: PublishedNarrative(plain, fallback=True)}
     sidecar_entry = json.loads(
@@ -845,3 +845,29 @@ def test_an_accepted_narration_publishes_the_model_paragraph_unmarked(
         NARRATIVE_FALLBACK_FACT
         not in build_scenario_handoff(render_envelope(spec)).sourced_facts
     )
+
+
+def test_the_reason_and_each_weak_point_are_sentences_of_their_own() -> None:
+    spec = everyday().model_copy(
+        update={
+            "causal_factors": [
+                CausalFactor(
+                    kind=CausalFactorKind.sensor_anomaly,
+                    source_id="FB-1-1",
+                    description="the detector reports no smoke",
+                ),
+                CausalFactor(
+                    kind=CausalFactorKind.sensor_anomaly,
+                    source_id="FB-1-2",
+                    description="the alarm is muted at night.",
+                ),
+            ]
+        }
+    )
+
+    text = fallback_narrative(spec)
+
+    assert "The detector reports no smoke. The alarm is muted at night. " in text
+    assert "; the weak point" not in text
+    assert ", and that " not in text
+    assert ".." not in text
