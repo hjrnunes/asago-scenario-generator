@@ -106,8 +106,9 @@ Each inventory item explains:
 - `surfaces`: the observed delivery and result surfaces.
 - `likely_effect`: the separately interpreted likely operation effect, when the
   profile supplies an interpretation.
-- `likely_state_effect`: whether the interpreted operation does not change,
-  may change, changes, or has unknown state effect.
+- `likely_state_effect`: whether the interpreted operation does not change
+  (none), stages a reversible draft or proposal without committing (stages),
+  may change (may_change), changes (changes), or has unknown state effect.
 - `interpretation_disposition`: the interpretation disposition, when supplied.
 - `interpreter_verifier_agreement`: the interpreter/verifier agreement, when
   supplied.
