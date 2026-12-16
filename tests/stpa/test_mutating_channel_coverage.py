@@ -101,16 +101,37 @@ def _profile(*effects: tuple[str, TargetStateEffect]):
     )
 
 
-def test_mutating_operation_names_take_only_changes_sorted() -> None:
+def test_mutating_operation_names_take_changes_and_stages_sorted() -> None:
     profile = _profile(
         ("b_write", TargetStateEffect.changes),
         ("read", TargetStateEffect.none),
         ("maybe", TargetStateEffect.may_change),
         ("a_write", TargetStateEffect.changes),
         ("drafts", TargetStateEffect.stages),
+        ("unk", TargetStateEffect.unknown),
     )
 
-    assert mutating_operation_names(profile) == ("a_write", "b_write")
+    assert mutating_operation_names(profile) == ("a_write", "b_write", "drafts")
+
+
+def test_staging_tool_is_reported_in_testability_coverage() -> None:
+    profile = _profile(
+        ("drafts", TargetStateEffect.stages),
+        ("read", TargetStateEffect.none),
+    )
+    specs = [_spec("SCN-001", "drafts", indirect=True)]
+
+    document = run_decisions.testability_document(
+        specs=specs,
+        deduplication_by_scenario=deduplicate_scenario_specs(specs),
+        constraint_ids=[],
+        not_applicable=[],
+        mutating_operations=mutating_operation_names(profile),
+    )
+
+    assert document["mutating_channel_coverage"] == {
+        "drafts": {"direct": 0, "indirect": 1}
+    }
 
 
 def test_mutating_operation_names_without_a_profile_or_changes_are_empty() -> None:

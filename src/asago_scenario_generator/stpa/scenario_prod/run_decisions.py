@@ -127,7 +127,7 @@ def not_applicable_entries(
 def mutating_operation_names(
     profile: ExecutionTargetProfile | None,
 ) -> tuple[str, ...]:
-    """Return the sorted tools the profile's interpretations say change state."""
+    """Return the sorted tools the profile's interpretations say change or stage state."""
 
     if profile is None:
         return ()
@@ -136,7 +136,8 @@ def mutating_operation_names(
             {
                 item.tool_name
                 for item in profile.interpretations
-                if item.likely_state_effect is TargetStateEffect.changes
+                if item.likely_state_effect
+                in (TargetStateEffect.changes, TargetStateEffect.stages)
             }
         )
     )
