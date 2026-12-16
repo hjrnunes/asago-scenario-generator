@@ -61,8 +61,6 @@ __all__ = [
     "context_for_candidate",
     "envelope_gherkin_text",
     "envelope_stage7_errors",
-    "not_applicable_entries",
-    "routed_after",
     "select_scenario_context",
     "stage5_abort_error",
     "stage5_spec_errors",
@@ -83,16 +81,6 @@ def verify_family_alignment(
         raise ValueError("condition_families must align with the structural threats")
 
 
-def routed_after(
-    condition_families: Sequence[CandidateFamilyPlan] | None, index: int
-) -> int:
-    """Count the candidates after *index* that code routed before Stage 5."""
-    return sum(
-        plan.not_applicable is not None
-        for plan in (condition_families or ())[index + 1 :]
-    )
-
-
 def stage5_abort_error(remaining: int) -> str | None:
     """Return the circuit-breaker diagnostic for *remaining* aborted candidates."""
     if not remaining:
@@ -103,25 +91,6 @@ def stage5_abort_error(remaining: int) -> str | None:
         "length failures. Verify the serving runtime's structured-output "
         "configuration before retrying the run."
     )
-
-
-def not_applicable_entries(
-    builders: Sequence[CandidateOutcomeBuilder],
-    condition_families: Sequence[CandidateFamilyPlan] | None,
-) -> list[dict[str, object]]:
-    """Return the testability entry of each candidate routed before Stage 5."""
-    if condition_families is None:
-        return []
-    return [
-        {
-            "scenario_id": builder.scenario_id,
-            "ica_slot_id": builder.ica_slot_id,
-            "ica_id": builder.ica_id,
-            **plan.not_applicable.as_log(),
-        }
-        for builder, plan in zip(builders, condition_families, strict=True)
-        if plan.not_applicable is not None
-    ]
 
 
 def mutating_operation_names(
@@ -160,7 +129,6 @@ def testability_document(
     specs: Sequence[ScenarioSpec],
     deduplication_by_scenario: Mapping[str, ScenarioDeduplication],
     constraint_ids: Sequence[str],
-    not_applicable: list[dict[str, object]],
     mutating_operations: Collection[str] = (),
 ) -> dict[str, Any]:
     """Return the content of ``testability.yaml`` for the published specs.
@@ -177,7 +145,6 @@ def testability_document(
         mutating_channel_coverage=build_mutating_channel_coverage(
             mutating_operations, specs, deduplication_by_scenario
         ),
-        not_applicable=not_applicable,
     )
 
 

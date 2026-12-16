@@ -125,7 +125,6 @@ def test_staging_tool_is_reported_in_testability_coverage() -> None:
         specs=specs,
         deduplication_by_scenario=deduplicate_scenario_specs(specs),
         constraint_ids=[],
-        not_applicable=[],
         mutating_operations=mutating_operation_names(profile),
     )
 
@@ -147,14 +146,12 @@ def test_testability_document_carries_the_coverage() -> None:
         specs=specs,
         deduplication_by_scenario=records,
         constraint_ids=[],
-        not_applicable=[],
         mutating_operations=["delete_order"],
     )
     empty = run_decisions.testability_document(
         specs=specs,
         deduplication_by_scenario=records,
         constraint_ids=[],
-        not_applicable=[],
     )
 
     assert document["mutating_channel_coverage"] == {

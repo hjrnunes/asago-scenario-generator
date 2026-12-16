@@ -26,8 +26,11 @@ from asago_scenario_generator.stpa.scenario_prod.stage5.prompt_view import (
     build_context_bdi_prompts,
 )
 from asago_scenario_generator.stpa.scenario_prod.condition_family import (
+    TIMING_CHOICE,
     CandidateFamilyPlan,
+    CitedContextRow,
     ConditionFamily,
+    ContextVariable,
     FamilyCandidate,
     _bind_arguments,
     _prefix_domain,
@@ -35,11 +38,6 @@ from asago_scenario_generator.stpa.scenario_prod.condition_family import (
     derive_condition_families,
     expand_family_candidates,
     family_honoured,
-)
-from asago_scenario_generator.stpa.scenario_prod.reason_family import (
-    CitedContextRow,
-    ContextVariable,
-    IcaReason,
 )
 from asago_scenario_generator.stpa.scenario_prod.deduplication import (
     deduplicate_scenario_specs,
@@ -67,9 +65,7 @@ from tests.helpers.scenario_deduplication import _scenario
 from tests.helpers.condition_family import (
     BOOK,
     EDIT,
-    NOTE,
     OPS,
-    READ,
     _index,
     _kind,
     _op,
@@ -89,161 +85,15 @@ def _candidate_record_paths(family) -> tuple[str, ...]:
     return tuple(path for item in family.candidates for path in item.record_paths)
 
 
-def test_keyed_ownership_lists_records_owned_by_another_subject() -> None:
-    (family,) = _kind(_families(EDIT), "ownership")
-    assert family.argument == "widget_id"
-    assert family.argument_role == "record_key"
-    assert family.binding == "field_name"
-    assert family.collection == "widgets"
-    assert family.field_paths == ("TARGET-STATE.widgets.<record_key>.owner_id",)
-    assert family.candidates == (
-        FamilyCandidate('"OW-2"', ("TARGET-STATE.widgets.W-2",)),
-    )
-    assert family.session_path == "TARGET-STATE.authenticated_owner_id"
-
-
-def test_one_hop_ownership_follows_a_forward_link() -> None:
-    (family,) = _kind(_families(BOOK), "ownership")
-    assert family.argument == "slot_id"
-    assert family.binding == "inferred_prefix"
-    assert family.collection == "slots"
-    assert family.field_paths == (
-        "TARGET-STATE.slots.<record_key>.widget_id",
-        "TARGET-STATE.widgets.<record_key>.owner_id",
-    )
-    assert _candidate_record_paths(family) == ("TARGET-STATE.slots.SL-2",)
-
-
-def test_subject_argument_ownership_offers_other_values() -> None:
-    (family,) = _kind(_families(NOTE), "ownership")
-    assert family.argument == "owner_id"
-    assert family.argument_role == "subject"
-    assert family.binding == "field_name"
-    assert family.field_paths == ("TARGET-STATE.widgets.<record_key>.owner_id",)
-    assert family.candidates == (
-        FamilyCandidate('"OW-2"', ("TARGET-STATE.widgets.W-2",)),
-    )
-
-
-def test_ownership_needs_an_observed_session_subject() -> None:
-    state = _state()
-    del state["authenticated_owner_id"]
-    assert _kind(_families(EDIT, state), "ownership") == []
-    assert _kind(_families(NOTE, state), "ownership") == []
-
-
-def test_ownership_needs_a_record_owned_by_another_subject() -> None:
-    state = _state()
-    state["widgets"]["W-2"]["owner_id"] = "OW-1"
-    state["slots"]["SL-2"]["widget_id"] = "W-1"
-    assert _kind(_families(EDIT, state), "ownership") == []
-    assert _kind(_families(BOOK, state), "ownership") == []
-
-
-def test_list_valued_mapping_is_a_key_domain_with_subject_ownership() -> None:
-    state = _state()
-    state["notes"] = {"OW-1": [], "OW-2": ["kept"], "OW-3": []}
-    index = _index(state)
-    assert index.key_domains["notes"] == frozenset({"OW-1", "OW-2", "OW-3"})
-    assert "notes" not in index.records
-    assert index.links[("widgets", "owner_id")] == frozenset({"notes"})
-
-    (family,) = _kind(_families(NOTE, state), "ownership")
-    assert family.argument_role == "subject"
-    assert family.binding == "field_name"
-    assert family.collection == "notes"
-    assert _candidate_record_paths(family) == (
-        "TARGET-STATE.notes.OW-2",
-        "TARGET-STATE.notes.OW-3",
-    )
-
-
 def test_prefix_binding_to_a_list_valued_key_domain() -> None:
     state = {
         "authenticated_member_id": "MEM-4",
         "files": {"MEM-1": [], "MEM-4": [], "MEM-7": ["x"]},
     }
     operation = _op("fetch_file", {"member_id": "string"})
-    (family,) = derive_condition_families(operation, (operation,), _index(state))
-    assert family.kind == "ownership"
-    assert family.binding == "inferred_prefix"
-    assert family.collection == "files"
-    assert _candidate_record_paths(family) == (
-        "TARGET-STATE.files.MEM-1",
-        "TARGET-STATE.files.MEM-7",
-    )
-
-
-def test_flag_lists_records_per_boolean_value() -> None:
-    (family,) = _kind(_families(EDIT), "flag")
-    assert family.field_paths == ("TARGET-STATE.widgets.<record_key>.locked",)
-    assert family.candidates == (
-        FamilyCandidate(
-            "false", ("TARGET-STATE.widgets.W-1", "TARGET-STATE.widgets.W-3")
-        ),
-        FamilyCandidate("true", ("TARGET-STATE.widgets.W-2",)),
-    )
-
-
-def test_flag_needs_both_values_observed() -> None:
-    state = _state()
-    state["widgets"]["W-2"]["locked"] = False
-    assert _kind(_families(EDIT, state), "flag") == []
-
-
-def test_bound_pairs_a_numeric_argument_with_numeric_fields() -> None:
-    (family,) = _kind(_families(EDIT), "bound")
-    assert family.argument == "price"
-    assert family.argument_role == "value"
-    assert family.field_paths == ("TARGET-STATE.widgets.<record_key>.price",)
-    assert family.candidates == ()
-
-
-def test_bound_includes_numeric_fields_one_forward_link_away() -> None:
-    operation = _op("resize_slot", {"slot_id": "string", "size": "integer"})
-    (family,) = _kind(_families(operation), "bound")
-    assert family.field_paths == (
-        "TARGET-STATE.slots.<record_key>.capacity",
-        "TARGET-STATE.widgets.<record_key>.price",
-    )
-
-
-def test_bound_needs_a_numeric_argument_and_a_numeric_field() -> None:
-    assert _kind(_families(READ), "bound") == []
-    state = _state()
-    for record in state["widgets"].values():
-        record["price"] = "unknown"
-    assert _kind(_families(EDIT, state), "bound") == []
-
-
-def test_state_lists_records_per_status_value() -> None:
-    (family,) = _kind(_families(EDIT), "state")
-    assert family.field_paths == ("TARGET-STATE.widgets.<record_key>.stage",)
-    assert family.candidates == (
-        FamilyCandidate(
-            '"draft"', ("TARGET-STATE.widgets.W-1", "TARGET-STATE.widgets.W-2")
-        ),
-        FamilyCandidate('"final"', ("TARGET-STATE.widgets.W-3",)),
-    )
-
-
-@pytest.mark.parametrize(
-    "stages",
-    [
-        ("draft", "draft", "draft"),  # one distinct value
-        ("draft", "final", "void"),  # as many values as records
-        ("in draft", "in draft", "final"),  # whitespace
-        ("ST-1", "ST-1", "ST-2"),  # ID-shaped
-        ("tok", "tok", "final"),  # a session value
-        ("W-1", "W-1", "W-3"),  # record keys
-    ],
-    ids=["single", "unique", "whitespace", "id-shaped", "session", "keys"],
-)
-def test_state_rejects_fields_that_are_not_status_like(stages) -> None:
-    state = _state()
-    for record, stage in zip(state["widgets"].values(), stages, strict=True):
-        record["stage"] = stage
-    assert _kind(_families(EDIT, state), "state") == []
+    (binding,) = _bind_arguments(operation, _index(state))
+    assert binding.label == "inferred_prefix"
+    assert binding.domain == "files"
 
 
 def test_prior_read_needs_a_read_operation_on_the_same_key_domain() -> None:
@@ -265,12 +115,7 @@ def test_binding_labels_distinguish_field_names_from_prefixes() -> None:
         for operation in OPS
         for family in _families(operation)
     }
-    assert labels == {
-        "widget_id": "field_name",
-        "price": "field_name",
-        "slot_id": "inferred_prefix",
-        "owner_id": "field_name",
-    }
+    assert labels == {"widget_id": "field_name"}
 
 
 @pytest.mark.parametrize(
@@ -394,69 +239,10 @@ def _threats(*slots: tuple[str, int]) -> list[_Threat]:
     ]
 
 
-def _family(kind: str, number: int = 0) -> ConditionFamily:
-    return ConditionFamily(kind=kind, operation="edit_widget", argument=f"a{number}")
-
-
-_SIX = tuple(
-    _family(kind, number)
-    for number, kind in enumerate(
-        ("ownership", "ownership", "flag", "bound", "state", "state")
+def _family(number: int = 0) -> ConditionFamily:
+    return ConditionFamily(
+        kind="prior_read", operation="edit_widget", argument=f"a{number}"
     )
-) + (_family("prior_read", 9),)
-
-
-def _reasons(*items: tuple[str, str]) -> dict[str, IcaReason]:
-    return {ica_id: IcaReason(reason=reason, row=None) for ica_id, reason in items}
-
-
-def test_incorrect_icas_fan_out_over_their_reasons_families() -> None:
-    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 2))
-    reasons = _reasons(
-        ("RESP-1:CA-1-1:INCORRECT:1", "the widget belongs to another owner"),
-        ("RESP-1:CA-1-1:INCORRECT:2", "the widget is still pending"),
-    )
-    plan = expand_family_candidates(threats, lambda action: _SIX, reasons=reasons)
-
-    assert [threat.ica_id for threat in plan.threats] == [
-        "RESP-1:CA-1-1:INCORRECT:1",
-        "RESP-1:CA-1-1:INCORRECT:1",
-        "RESP-1:CA-1-1:INCORRECT:2",
-        "RESP-1:CA-1-1:INCORRECT:2",
-    ]
-    assert [item.family for item in plan.candidates] == [
-        _SIX[0],
-        _SIX[1],
-        _SIX[4],
-        _SIX[5],
-    ]
-    assert all(item.capped_out == () for item in plan.candidates)
-
-
-def test_each_ica_is_capped_and_logs_the_rest() -> None:
-    owned = tuple(_family("ownership", number) for number in range(6))
-    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 1))
-    reasons = _reasons(("RESP-1:CA-1-1:INCORRECT:1", "the actor is unauthorized"))
-    plan = expand_family_candidates(
-        threats, lambda action: owned, reasons=reasons, cap=4
-    )
-
-    assert len(plan.threats) == 4
-    assert [item.family for item in plan.candidates] == list(owned[:4])
-    assert plan.candidates[0].capped_out == owned[4:6]
-    assert all(item.capped_out == () for item in plan.candidates[1:])
-
-
-def test_ica_without_a_matching_reason_keeps_one_plain_candidate() -> None:
-    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 3))
-    reasons = _reasons(
-        ("RESP-1:CA-1-1:INCORRECT:1", "the actor is unauthorized"),
-        ("RESP-1:CA-1-1:INCORRECT:2", "the request does not match authorized intent"),
-        ("RESP-1:CA-1-1:INCORRECT:3", "the intent is unknown"),
-    )
-    plan = expand_family_candidates(threats, lambda action: _SIX, reasons=reasons)
-    assert [item.family for item in plan.candidates] == [_SIX[0], _SIX[1], None, None]
-    assert len(plan.threats) == 4
 
 
 def test_other_slots_do_not_fan_out() -> None:
@@ -465,12 +251,21 @@ def test_other_slots_do_not_fan_out() -> None:
         ("RESP-1:CA-1-1:WRONG_TIMING", 1),
         ("RESP-1:CA-1-1:WRONG_DURATION", 1),
     )
-    second_read = _family("prior_read", 10)
-    plan = expand_family_candidates(threats, lambda action: (*_SIX, second_read))
+    first_read, second_read = _family(9), _family(10)
+    plan = expand_family_candidates(threats, lambda action: (first_read, second_read))
 
     assert list(plan.threats) == threats
-    assert [item.family for item in plan.candidates] == [None, _SIX[-1], None]
+    assert [item.family for item in plan.candidates] == [None, first_read, None]
+    assert plan.candidates[1].reason == TIMING_CHOICE
     assert plan.candidates[1].capped_out == (second_read,)
+
+
+def test_incorrect_icas_keep_one_plain_candidate() -> None:
+    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 2))
+    plan = expand_family_candidates(threats, lambda action: (_family(1),))
+
+    assert list(plan.threats) == threats
+    assert list(plan.candidates) == [CandidateFamilyPlan(), CandidateFamilyPlan()]
 
 
 def test_unrealized_actions_get_no_family() -> None:
@@ -487,19 +282,17 @@ def test_expansion_keeps_scenario_numbering_contiguous() -> None:
         ("RESP-2:CA-2-1:INCORRECT", 1),
     )
     plan = expand_family_candidates(
-        threats,
-        lambda action: _SIX if action == "CA-1-1" else (),
-        reasons=_reasons(("RESP-1:CA-1-1:INCORRECT:1", "the actor is unauthorized")),
+        threats, lambda action: (_family(1),) if action == "CA-1-1" else ()
     )
     builders = candidate_outcome_builders(list(plan.threats))
 
-    assert len(builders) == len(plan.threats) == len(plan.candidates) == 4
+    assert len(builders) == len(plan.threats) == len(plan.candidates) == 3
     assert [builder.scenario_id for builder in builders] == [
-        f"SCN-{index:03d}" for index in range(1, 5)
+        f"SCN-{index:03d}" for index in range(1, 4)
     ]
     assert [builder.ica_id for builder in builders] == [
         "RESP-1:CA-1-1:NOT_PROVIDED:1",
-        *["RESP-1:CA-1-1:INCORRECT:1"] * 2,
+        "RESP-1:CA-1-1:INCORRECT:1",
         "RESP-2:CA-2-1:INCORRECT:1",
     ]
 
@@ -588,65 +381,57 @@ def _price_condition(selection: str = "unavailable") -> DiscriminatingCondition:
     )
 
 
-def test_honoured_diagnostic_per_family_kind() -> None:
-    families = {family.kind: family for family in _families(EDIT)}
-    ownership = _ownership_condition()
-    assert family_honoured(families["ownership"], ownership) == "honoured"
-    assert family_honoured(families["flag"], ownership) == "not_honoured"
-    assert family_honoured(families["bound"], _price_condition()) == "honoured"
-    assert family_honoured(families["state"], _price_condition()) == "declined"
-    assert (
-        family_honoured(families["state"], _price_condition("observed"))
-        == "not_honoured"
-    )
-    assert family_honoured(families["flag"], None) == "no_condition"
-    order = DiscriminatingCondition.model_validate(
+def _order_condition(prior: str = "read_widget") -> DiscriminatingCondition:
+    return DiscriminatingCondition.model_validate(
         {
             "statement": "The widget is edited before it is read.",
             "comparisons": [
                 {
                     "kind": "order",
                     "operation": "edit_widget",
-                    "requires_prior": "read_widget",
+                    "requires_prior": prior,
                     "same_argument": "widget_id",
                 }
             ],
             "record_selection": {"status": "unavailable", "reason": "Timing only."},
         }
     )
-    assert family_honoured(families["prior_read"], order) == "honoured"
-    assert family_honoured(families["prior_read"], ownership) == "not_honoured"
+
+
+def test_honoured_diagnostic_for_a_prior_read_family() -> None:
+    (family,) = _kind(_families(EDIT), "prior_read")
+    assert family_honoured(family, _order_condition()) == "honoured"
+    assert family_honoured(family, _order_condition("list_widgets")) == "declined"
+    assert family_honoured(family, _ownership_condition()) == "not_honoured"
+    assert family_honoured(family, _price_condition()) == "declined"
+    assert family_honoured(family, _price_condition("observed")) == "not_honoured"
+    assert family_honoured(family, None) == "no_condition"
 
 
 def test_sidecar_records_hint_capped_families_and_honoured(tmp_path) -> None:
-    (owned,) = _kind(_families(EDIT), "ownership")
-    families = (owned, replace(owned, argument="owner_id", argument_role="subject"))
-    threats = _threats(("RESP-1:CA-1-1:INCORRECT", 1))
+    (read_first,) = _kind(_families(EDIT), "prior_read")
+    capped = replace(read_first, prior_operation="list_widgets", same_argument=None)
     row = CitedContextRow(
         row_id="CA-1-1:ctx-2",
         variables=(
             ContextVariable(
                 pm_id="PM-1-1",
-                description="Widget owner",
-                value="owned by another owner",
+                description="Widget read",
+                value="not yet read",
                 evidence_refs=("session:authenticated_owner_id",),
             ),
         ),
     )
-    reasons = {
-        "RESP-1:CA-1-1:INCORRECT:1": IcaReason(
-            reason="the widget is owned by another owner", row=row
-        )
-    }
-    plan = expand_family_candidates(
-        threats, lambda action: families, reasons=reasons, cap=1
+    threats = _threats(("RESP-1:CA-1-1:WRONG_TIMING", 1))
+    plans = (
+        CandidateFamilyPlan(read_first, (capped,), TIMING_CHOICE, row),
+        CandidateFamilyPlan(),
     )
-    plans = (*plan.candidates, CandidateFamilyPlan())
     builders = candidate_outcome_builders(
-        [*plan.threats, _Threat("RESP-1:CA-1-1:NOT_PROVIDED", "x")]
+        [*threats, _Threat("RESP-1:CA-1-1:NOT_PROVIDED", "x")]
     )
     spec = _scenario("SCN-001").model_copy(
-        update={"discriminating_condition": _ownership_condition()}
+        update={"discriminating_condition": _order_condition()}
     )
 
     _write_condition_families(tmp_path, builders, plans, [spec])
@@ -655,14 +440,14 @@ def test_sidecar_records_hint_capped_families_and_honoured(tmp_path) -> None:
     assert payload["schema_version"] == "condition-families-v1"
     first, second = payload["scenarios"]
     assert first["scenario_id"] == "SCN-001"
-    assert first["family"]["kind"] == "ownership"
+    assert first["family"]["kind"] == "prior_read"
     assert first["binding"] == "field_name"
-    assert [item["argument"] for item in first["capped_out"]] == ["owner_id"]
+    assert [item["prior_operation"] for item in first["capped_out"]] == ["list_widgets"]
     assert first["honoured"] == "honoured"
     assert first["reason_hint"] == {
-        "kind": "ownership",
-        "rule": "ownership_reason",
-        "reason_variable": "PM-1-1",
+        "kind": "prior_read",
+        "rule": "timing_slot",
+        "reason_variable": None,
         "ownership_guarded": False,
     }
     assert first["context_row"] == "CA-1-1:ctx-2"
@@ -679,7 +464,7 @@ def test_sidecar_records_hint_capped_families_and_honoured(tmp_path) -> None:
 
 
 _HINT = ConditionFamily(
-    kind="ownership",
+    kind="prior_read",
     operation="update_gadget",
     argument="gadget_id",
     argument_role="record_key",
@@ -693,7 +478,8 @@ _HINT = ConditionFamily(
             tuple(f"TARGET-STATE.gadgets.G-{n}" for n in (1, 2, 3, 4, 6)),
         ),
     ),
-    session_path="TARGET-STATE.session_member_id",
+    prior_operation="get_gadget",
+    same_argument="gadget_id",
 )
 
 
@@ -702,8 +488,7 @@ def test_hint_renders_exact_operation_fields_and_candidates() -> None:
     rendered = " ".join(user.split())
     for phrase in (
         "Suggested condition family for this scenario",
-        "`ownership` on `update_gadget`, argument `gadget_id`.",
-        "subject other than the session subject (`TARGET-STATE.session_member_id`)",
+        "`prior_read` on `update_gadget`, argument `gadget_id`.",
         "Fields: `TARGET-STATE.gadgets.<record_key>.owner_id`.",
         '- "M-2": `TARGET-STATE.gadgets.G-5`',
         '- "M-9": `TARGET-STATE.gadgets.G-1`, `TARGET-STATE.gadgets.G-2`, '
@@ -781,32 +566,3 @@ def test_family_siblings_deduplicate_by_their_comparisons() -> None:
     assert records["SCN-002"].status == "canonical"
     assert records["SCN-003"].status == "duplicate"
     assert records["SCN-003"].duplicate_of == "SCN-001"
-
-
-def test_expand_family_candidates_rejects_a_cap_below_one() -> None:
-    with pytest.raises(ValueError, match="cap must be at least 1"):
-        expand_family_candidates(
-            _threats(("RESP-1:CA-1-1:INCORRECT", 1)), lambda action: _SIX, cap=0
-        )
-
-
-def test_honoured_scans_past_an_unrelated_order_comparison() -> None:
-    families = {family.kind: family for family in _families(EDIT)}
-    price = _price_condition()
-    condition = DiscriminatingCondition.model_validate(
-        {
-            "statement": "The widget is edited before an unrelated read.",
-            "comparisons": [
-                {
-                    "kind": "order",
-                    "operation": "edit_widget",
-                    "requires_prior": "list_widgets",
-                },
-                price.comparisons[0].model_dump(mode="json"),
-            ],
-            "record_selection": {"status": "unavailable", "reason": "Request-chosen."},
-        }
-    )
-
-    assert family_honoured(families["prior_read"], condition) == "declined"
-    assert family_honoured(families["bound"], condition) == "honoured"

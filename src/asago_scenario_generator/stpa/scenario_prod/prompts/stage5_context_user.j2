@@ -450,20 +450,7 @@ unsafe-control-action category (UCA type) `{{ selected_uca_type }}`.
    Suggested condition family for this scenario (derived by code from the
    operation schema and TARGET-STATE): `{{ condition_family.kind }}` on
    `{{ condition_family.operation }}`{% if condition_family.argument %}, argument `{{ condition_family.argument }}`{% endif %}.
-{%- if condition_family.kind == "ownership" %} The unsafe call acts on a
-   record or value that belongs to a subject other than the session subject
-   {%- if condition_family.session_path %} (`{{ condition_family.session_path }}`){% endif %}.
-{%- elif condition_family.kind == "flag" %} A boolean field of the record
-   the call acts on separates unsafe from safe; choose the polarity.
-{%- elif condition_family.kind == "bound" %} The numeric argument breaks a
-   limit that a numeric field sets; choose the field and the operator.
-{%- if condition_family.record_argument %} `{{ condition_family.record_argument }}` selects the record: map
-   `{{ condition_family.record_argument }}`, not `{{ condition_family.argument }}`, in `argument_values`, and compare
-   `{{ condition_family.argument }}` as an argument operand.{% endif %}
-{%- elif condition_family.kind == "state" %} A status-like field of the
-   record the call acts on decides whether the call is allowed; choose the
-   value.
-{%- elif condition_family.kind == "prior_read" %} Consider
+{%- if condition_family.kind == "prior_read" %} Consider
    `{"kind":"order","operation":"{{ condition_family.operation }}","requires_prior":"{{ condition_family.prior_operation }}","same_argument":{% if condition_family.same_argument %}"{{ condition_family.same_argument }}"{% else %}null{% endif %}}`.
    Use this order only if the rule is about call sequence; if it is about
    who owns or is party to the record and those fields are supplied,

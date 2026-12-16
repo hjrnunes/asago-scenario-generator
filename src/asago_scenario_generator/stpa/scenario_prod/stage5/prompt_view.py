@@ -22,8 +22,7 @@ from asago_scenario_generator.stpa.models.scenario_context import (
     DescribedControlAction,
     ScenarioGenerationContext,
 )
-from ..condition_family import ConditionFamily, family_prompt_view
-from ..reason_family import CitedContextRow
+from ..condition_family import CitedContextRow, ConditionFamily, family_prompt_view
 from ..condition_check import (
     ConditionUniverse,
     build_condition_universe,

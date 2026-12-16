@@ -198,7 +198,7 @@ def _realistic_request_facts(tool_call: bool = True) -> dict[str, object]:
 
 def _cited_context_row() -> object:
     """Return a cited context row with a session, a state and a bare variable."""
-    from asago_scenario_generator.stpa.scenario_prod.reason_family import (
+    from asago_scenario_generator.stpa.scenario_prod.condition_family import (
         CitedContextRow,
         ContextVariable,
     )

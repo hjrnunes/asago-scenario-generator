@@ -364,14 +364,8 @@ def build_testability_summary(
     constraint_reach: Mapping[str, object] | None = None,
     channel_splits: Mapping[str, int] | None = None,
     mutating_channel_coverage: Mapping[str, Mapping[str, int]] | None = None,
-    not_applicable: Sequence[Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
-    """Build the deterministic run-level testability and deduplication view.
-
-    ``not_applicable`` lists the candidates code routed before Stage 5; they
-    have no scenario, so ``total`` does not count them. Given, the summary
-    counts them and the view lists them, an empty list included.
-    """
+    """Build the deterministic run-level testability and deduplication view."""
 
     counts = {
         "total": len(records),
@@ -382,8 +376,6 @@ def build_testability_summary(
         ),
     }
     counts["executable"] = counts["canonical"] + counts["duplicates"]
-    if not_applicable is not None:
-        counts["not_applicable"] = len(not_applicable)
     summary: dict[str, object] = {
         "schema_version": "scenario-testability-v1",
         "summary": counts,
@@ -400,8 +392,6 @@ def build_testability_summary(
         summary["mutating_channel_coverage"] = {
             name: dict(row) for name, row in mutating_channel_coverage.items()
         }
-    if not_applicable is not None:
-        summary["not_applicable"] = [dict(entry) for entry in not_applicable]
     return summary
 
 

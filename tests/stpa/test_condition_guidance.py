@@ -12,11 +12,9 @@ from asago_scenario_generator.stpa.scenario_prod.condition_check import (
 )
 from asago_scenario_generator.stpa.scenario_prod.condition_family import (
     ConditionFamily,
-    derive_condition_families,
-    family_prompt_view,
 )
 
-from tests.helpers.condition_family import EDIT, OPS, _index, _kind, _request, _state
+from tests.helpers.condition_family import _request
 from tests.helpers.discriminating_condition import _check
 
 
@@ -27,33 +25,6 @@ def _flat(text: str) -> str:
 def _stage5(family: ConditionFamily | None = None) -> tuple[str, str]:
     system, user = _request(family)
     return _flat(system), _flat(user)
-
-
-def test_bound_family_records_the_record_selecting_argument() -> None:
-    (family,) = _kind(
-        derive_condition_families(EDIT, OPS, _index(_state())),
-        "bound",
-    )
-    assert family.argument == "price"
-    assert family.record_argument == "widget_id"
-    assert family_prompt_view(family)["record_argument"] == "widget_id"
-    assert family.as_log()["record_argument"] == "widget_id"
-
-
-def test_bound_hint_says_which_argument_goes_in_argument_values() -> None:
-    family = ConditionFamily(
-        kind="bound",
-        operation="update_gadget",
-        argument="quantity",
-        argument_role="value",
-        record_argument="gadget_id",
-        field_paths=("TARGET-STATE.gadgets.<record_key>.list_price",),
-    )
-    _, user = _stage5(family)
-    assert (
-        "`gadget_id` selects the record: map `gadget_id`, not `quantity`, in "
-        "`argument_values`, and compare `quantity` as an argument operand."
-    ) in user
 
 
 def test_key_mapped_value_argument_gets_a_targeted_correction() -> None:

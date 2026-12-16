@@ -24,7 +24,6 @@ from .condition_check import build_condition_universe
 from .condition_family import CandidateFamilyPlan
 from .run_decisions import (
     context_for_candidate,
-    routed_after,
     stage5_abort_error,
     stage5_spec_errors,
 )
@@ -65,26 +64,13 @@ def collect_stage5_specs(
 ) -> list[ScenarioSpec]:
     """Generate and retain the valid Stage 5 specs in candidate order.
 
-    Each candidate routed before Stage 5 is closed as not applicable before
-    any request is sent, so a circuit break never marks it skipped.
-
     With ``inputs.max_workers`` above 1 the candidates run concurrently. A
     worker only returns its candidate's result and errors; the calling thread
     merges them in candidate order, so the specs, errors and outcomes match a
     serial run whatever order the workers finish in.
     """
-    plans = inputs.condition_families
     specs: list[ScenarioSpec] = []
-    for index, plan in enumerate(plans or ()):
-        if plan.not_applicable is not None:
-            builder = builder_at(builders, index)
-            if builder is not None:
-                builder.route_not_applicable(plan.not_applicable)
-    runnable = [
-        index
-        for index in range(len(inputs.candidates))
-        if plans is None or plans[index].not_applicable is None
-    ]
+    runnable = list(range(len(inputs.candidates)))
     for index, run in _outcomes(inputs, runnable):
         result, errors = run if run is not None else (_Stage5Result(None), [])
         stage_errors.extend(errors)
@@ -98,8 +84,7 @@ def collect_stage5_specs(
         if result.scenario_spec is not None:
             specs.append(result.scenario_spec)
         if result.abort_remaining:
-            # A routed candidate is already closed; only the rest are aborted.
-            remaining = len(inputs.candidates) - index - 1 - routed_after(plans, index)
+            remaining = len(inputs.candidates) - index - 1
             error = stage5_abort_error(remaining)
             if error is not None:
                 stage_errors.append(error)

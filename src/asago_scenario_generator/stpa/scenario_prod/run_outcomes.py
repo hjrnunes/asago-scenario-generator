@@ -40,9 +40,6 @@ class SP3CandidateStatus(str, Enum):
     # ``kind: none`` marks a functional test.  It is persisted for
     # the owner's information but never enters the execution bundle.
     functional_test = "functional_test"
-    # Code routed the candidate before Stage 5 (``intent_reason``): it is
-    # kept and counted, but no request is sent and no scenario is written.
-    not_applicable = "not_applicable"
     generation_failed = "generation_failed"
     rendering_failed = "rendering_failed"
     publication_failed = "publication_failed"
@@ -62,7 +59,6 @@ class SP3CandidateOutcome:
     ica_id: str | None
     status: SP3CandidateStatus
     diagnostics: tuple[str, ...] = ()
-    reason_code: str | None = None
 
 
 @dataclass
@@ -88,11 +84,6 @@ class _Candidate(Protocol):
     ica_id: str | None
 
 
-class _Disposition(Protocol):
-    reason_code: str
-    reason: str
-
-
 class _Narrative(Protocol):
     omitted: Sequence[str]
 
@@ -106,7 +97,6 @@ class CandidateOutcomeBuilder:
     ica_id: str | None
     status: SP3CandidateStatus | None = None
     diagnostics: list[str] = field(default_factory=list)
-    reason_code: str | None = None
 
     def terminal(self) -> SP3CandidateOutcome:
         """Freeze this candidate exactly once for public result accounting."""
@@ -116,14 +106,7 @@ class CandidateOutcomeBuilder:
             ica_id=self.ica_id,
             status=self.status or SP3CandidateStatus.skipped,
             diagnostics=tuple(self.diagnostics),
-            reason_code=self.reason_code,
         )
-
-    def route_not_applicable(self, disposition: _Disposition) -> None:
-        """Close a candidate code routed before Stage 5, with its reason."""
-        self.status = SP3CandidateStatus.not_applicable
-        self.reason_code = disposition.reason_code
-        self.diagnostics.append(disposition.reason)
 
     def record_stage5(
         self,

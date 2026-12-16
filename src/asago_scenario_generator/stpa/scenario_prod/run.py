@@ -77,7 +77,6 @@ from .presentation import render_scenario_presentation
 from .run_decisions import (
     condition_families_document,
     mutating_operation_names,
-    not_applicable_entries,
     one_channel_mutating_operations,
     stage7_errors,
     testability_document,
@@ -500,7 +499,6 @@ def _run_stages_5_and_6(
             constraint.constraint_id
             for constraint in inputs.loss_analysis.security_constraints
         ],
-        not_applicable=not_applicable_entries(builders, inputs.condition_families),
         mutating_operations=mutating_operation_names(inputs.execution_target_profile),
     )
     _write_report(run_dir / TESTABILITY_FILENAME, testability)

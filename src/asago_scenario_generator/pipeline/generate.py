@@ -239,9 +239,9 @@ def _family_plans(
 ) -> Sequence[CandidateFamilyPlan] | None:
     """Hint each WRONG_TIMING candidate with the prior read the analysis declares.
 
-    Only ``prior_read`` families are offered, so every other candidate keeps
-    its single plain candidate and the plans stay aligned one to one. Without
-    declared priors there are no plans and the run is unchanged.
+    Every other candidate keeps its single plain candidate and the plans stay
+    aligned one to one. Without declared priors there are no plans and the run
+    is unchanged.
     """
     if not adapted.fsm.priors:
         return None
@@ -255,16 +255,12 @@ def _family_plans(
         operation = by_name.get(adapted.operations.get(action_id, ""))
         if operation is None:
             return ()
-        return tuple(
-            family
-            for family in derive_condition_families(
-                operation,
-                observed,
-                state,
-                fsm_priors=adapted.fsm.priors,
-                fsm_downstream=adapted.fsm.downstream,
-            )
-            if family.kind == "prior_read"
+        return derive_condition_families(
+            operation,
+            observed,
+            state,
+            fsm_priors=adapted.fsm.priors,
+            fsm_downstream=adapted.fsm.downstream,
         )
 
     plan = expand_family_candidates(adapted.run_input.candidates, families_for)

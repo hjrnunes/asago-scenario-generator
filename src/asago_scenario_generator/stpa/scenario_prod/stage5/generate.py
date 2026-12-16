@@ -44,8 +44,7 @@ from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 
 
 from .._constants import PROMPTS_DIR
-from ..condition_family import ConditionFamily
-from ..reason_family import CitedContextRow
+from ..condition_family import CitedContextRow, ConditionFamily
 from ..condition_check import (
     ConditionCheckOutcome,
     ConditionUniverse,

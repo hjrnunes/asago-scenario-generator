@@ -142,86 +142,6 @@ _STRUCTURAL_ID = re.compile(
     r"\b(?:PM|FB|CA)-\d+-\d+\b|\b(?:RESP|CL|CM|CP|H|L|SC|SEM)-\d+\b"
 )
 _FACT_ID = re.compile(r"\bF\d+\b")
-# Wording that attributes a false belief, assumption or impression to the
-# agent. ``noun`` names a false belief: a false-belief noun phrase ("a mistaken
-# assumption") or a noun such as "misconception". ``verb`` says someone holds
-# one: a belief verb qualified as wrong ("wrongly assumes", "believes,
-# wrongly,"), being under an impression or mistaken, or a mis- verb of
-# judgement ("misreads"). Verbs of acting or deciding, such as "wrongly
-# treats", describe a decision rule and stay allowed.
-_FALSE_ADJECTIVE = (
-    r"(?:false|wrong|mistaken|incorrect|erroneous|flawed|faulty|inaccurate"
-    r"|misguided|misplaced|untrue)"
-)
-_BELIEF_NOUN = (
-    r"(?:beliefs?|assumptions?|understanding|impressions?|premises?"
-    r"|conclusions?|notions?|perceptions?|interpretations?|picture)"
-)
-_FALSE_ADVERB = (
-    r"(?:incorrectly|wrongly|mistakenly|falsely|erroneously|wrongfully"
-    r"|inaccurately)"
-)
-_BELIEF_VERB = (
-    r"(?:believ\w*|think\w*|thought|assum\w*|conclud\w*|suppos\w*|presum\w*"
-    r"|perceiv\w*|infer\w*|judg\w*|understand\w*|understood|imagin\w*)"
-)
-_FALSE_BELIEF = re.compile(
-    rf"(?P<noun>\b{_FALSE_ADJECTIVE}\s+(?:\w+\s+)?{_BELIEF_NOUN}\b"
-    r"|\b(?:misconceptions?|misapprehensions?|delusions?|illusions?)\b)"
-    rf"|(?P<verb>\b{_FALSE_ADVERB}\s+(?:\w+\s+)?{_BELIEF_VERB}\b"
-    rf"|\b{_BELIEF_VERB},?\s+{_FALSE_ADVERB}\b"
-    r"|\bunder\s+(?:the|a|an|any)\s+(?:\w+\s+)?"
-    r"(?:impression|illusion|misapprehension|belief|assumption)\b"
-    r"|\b(?:is|was|being)\s+mistaken\b"
-    r"|\bmis(?:believ|judg|read|interpret|understand|understood|perceiv"
-    r"|conceiv|apprehend|took|takes)\w*)",
-    re.IGNORECASE,
-)
-# A negation directly in front of the wording, with at most a determiner
-# between, denies the false belief: "holds no false belief", "not a mistaken
-# assumption", "rather than a false belief", "does not wrongly assume". A
-# negation of another verb or clause ("does not question its false belief",
-# "without checking, it wrongly assumes") denies nothing.
-_DENIED = re.compile(
-    r"(?:\b(?:no|not|never|without|nor|rather\s+than|instead\s+of"
-    r"|not\s+because\s+of)|n't)\s+(?:(?:a|an|any|the|its|their)\s+)?$",
-    re.IGNORECASE,
-)
-# A rule noun phrase is the subject of a ``verb`` wording, so that "its rule
-# wrongly concludes" describes the faulty decision rule rather than a belief of
-# the agent, only when it opens its clause and the wording follows it with at
-# most an auxiliary and an adverb between. A clause opens at the start of the
-# text; after a comma, semicolon, colon or dash, optionally followed by a
-# coordinator ("the agent acts, and its rule ..."); after a subordinator that
-# always starts a clause ("because", "when", "although"); or after "that" or
-# "which" followed by a determiner ("that its rule"). The noun phrase is an
-# optional determiner, at most two modifiers from a closed set (a possessive,
-# a hyphenated compound, "decision", "own", or another rule noun), and a rule
-# noun. Anything else, such as a verb or preposition whose object the rule is
-# ("applies its rule then wrongly assumes", "under its policy it wrongly
-# assumes"), a bare coordinator ("applies its threshold and its rule then
-# wrongly assumes") or "that" as a determiner ("applies that rule then"),
-# leaves the agent as the subject: a false positive costs one correction, a
-# bypass publishes a false belief.
-_RULE_NOUN = (
-    r"(?:rules?|polic(?:y|ies)|logic|criterion|criteria|thresholds?"
-    r"|algorithms?|heuristics?)"
-)
-_DETERMINER = r"(?:the|its|their|this|these|those|each|every|a|an)"
-_RULE_SUBJECT = re.compile(
-    r"(?:"
-    r"(?:^|[,;:\u2013\u2014]\s*(?:(?:and|but|or|yet|so)\s+)?|\s-\s+"
-    r"|\b(?:because|since|when|whenever|while|where|whereas|if|although"
-    r"|though)\s+)"
-    rf"(?:(?:{_DETERMINER}|that)\s+)?"
-    rf"|\b(?:that|which)\s+{_DETERMINER}\s+"
-    r")"
-    rf"(?:(?:own|decision|\w+['\u2019]s|\w+(?:-\w+)+|{_RULE_NOUN})\s+){{0,2}}"
-    rf"{_RULE_NOUN}\s+"
-    r"(?:(?:is|was|does|did|can|may|might|will|would)\s+)?"
-    r"(?:(?:\w+ly|also|still|then|always|often)\s+)?$",
-    re.IGNORECASE,
-)
 _IDENTIFIER = re.compile(r"\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+\b|\b[A-Z]{2,}-?\d+\b")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 _LONG_QUOTE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{40,}[\"\u201d]")
@@ -861,41 +781,7 @@ def _rule_reason_failures(reply: NarrationReply, facts: ScenarioFacts) -> list[s
             "the sentence that says why the agent acts cites no decision rule "
             f"fact; cite the one whose rule it states: {', '.join(rule_ids)}"
         )
-    labelled = [
-        *(
-            (f"sentence {index}", item.text)
-            for index, item in enumerate(reply.sentences, 1)
-        ),
-        ("the title", reply.title),
-    ]
-    for label, text in labelled:
-        wording = false_belief_wording(text)
-        if wording is not None:
-            failures.append(
-                f'{label} attributes a false belief to the agent ("{wording}"); '
-                "its belief is correct here, so explain the action by its faulty "
-                "decision rule"
-            )
     return failures
-
-
-def false_belief_wording(text: str) -> str | None:
-    """Return the first wording that attributes a false belief to the agent.
-
-    Wording that a negation directly in front denies, such as "holds no false
-    belief", does not count, and neither does a belief verb whose subject is
-    a rule noun phrase that opens its clause, such as "because its rule
-    wrongly concludes". A false-belief noun phrase counts whatever comes
-    before it: a rule holds no belief.
-    """
-    for match in _FALSE_BELIEF.finditer(text):
-        before = text[: match.start()]
-        if _DENIED.search(before):
-            continue
-        if match.group("verb") and _RULE_SUBJECT.search(before):
-            continue
-        return match.group(0)
-    return None
 
 
 def word_count(text: str) -> int:

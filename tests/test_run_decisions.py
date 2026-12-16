@@ -13,13 +13,7 @@ import pytest
 from asago_scenario_generator.stpa.scenario_prod.condition_family import (
     CandidateFamilyPlan,
 )
-from asago_scenario_generator.stpa.scenario_prod.intent_reason import (
-    IntentBasis,
-    NotApplicableDisposition,
-)
 from asago_scenario_generator.stpa.scenario_prod.run_decisions import (
-    not_applicable_entries,
-    routed_after,
     select_scenario_context,
     stage5_abort_error,
     verify_family_alignment,
@@ -48,16 +42,6 @@ from tests.helpers.sp3_run import _make_ets
 @dataclass(frozen=True)
 class _Narrative:
     omitted: tuple[str, ...] = ()
-
-
-def _routed() -> CandidateFamilyPlan:
-    return CandidateFamilyPlan(
-        not_applicable=NotApplicableDisposition(
-            reason_code="intent_matches_action",
-            reason="the user asked for it",
-            basis=list(IntentBasis)[0],
-        )
-    )
 
 
 class TestCandidateOutcomes:
@@ -101,25 +85,15 @@ class TestCandidateOutcomes:
             "Stage 5 did not produce a scenario specification"
         ]
 
-    def test_a_routed_candidate_keeps_its_reason_code(self):
-        (builder,) = candidate_outcome_builders(_make_ets(1))
-
-        builder.route_not_applicable(_routed().not_applicable)
-
-        outcome = freeze([builder])[0]
-        assert outcome.status is SP3CandidateStatus.not_applicable
-        assert outcome.reason_code == "intent_matches_action"
-        assert outcome.diagnostics == ("the user asked for it",)
-
     def test_the_circuit_breaker_skips_only_candidates_without_a_status(self):
         builders = candidate_outcome_builders(_make_ets(3))
-        builders[1].route_not_applicable(_routed().not_applicable)
+        builders[1].publish([])
 
         skip_after(builders, 0)
 
         assert [b.status for b in builders] == [
             None,
-            SP3CandidateStatus.not_applicable,
+            SP3CandidateStatus.published,
             SP3CandidateStatus.skipped,
         ]
 
@@ -167,14 +141,6 @@ class TestStage5Decisions:
         assert stage5_abort_error(0) is None
         assert "aborted 2 remaining threats" in stage5_abort_error(2)
 
-    def test_routed_candidates_after_an_index_are_counted(self):
-        plans = [CandidateFamilyPlan(), _routed(), CandidateFamilyPlan(), _routed()]
-
-        assert routed_after(plans, 0) == 2
-        assert routed_after(plans, 1) == 1
-        assert routed_after(plans, 3) == 0
-        assert routed_after(None, 0) == 0
-
     def test_plans_must_align_with_the_candidates(self):
         candidates = _make_ets(2)
 
@@ -182,16 +148,6 @@ class TestStage5Decisions:
         verify_family_alignment(candidates, [CandidateFamilyPlan()] * 2)
         with pytest.raises(ValueError, match="align"):
             verify_family_alignment(candidates, [CandidateFamilyPlan()])
-
-    def test_routed_candidates_become_testability_entries(self):
-        builders = candidate_outcome_builders(_make_ets(2))
-        plans = [CandidateFamilyPlan(), _routed()]
-
-        entries = not_applicable_entries(builders, plans)
-
-        assert [entry["scenario_id"] for entry in entries] == ["SCN-002"]
-        assert entries[0]["ica_id"] == "RESP-1:CA-1-1:NOT_PROVIDED:2"
-        assert not_applicable_entries(builders, None) == []
 
     def test_a_context_keyed_by_scenario_wins_over_one_keyed_by_ica(self):
         (candidate,) = _make_ets(1)

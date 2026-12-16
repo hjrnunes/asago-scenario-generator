@@ -1,14 +1,13 @@
-"""Generic condition-family hints derived from operation schemas and state.
+"""Prior-read condition-family hints derived from operation schemas and state.
 
 A condition family names one kind of distinction a discriminating condition
-can draw for an operation, with the exact argument, field paths, and
-candidate records code found for it. Families are hints: the model still
-authors the condition, may decline the family, and the condition checker
-validates whatever it returns.
+can draw for an operation, with the exact argument and records code found for
+it. Families are hints: the model still authors the condition, may decline
+the family, and the condition checker validates whatever it returns.
 
-Everything is derived from the operation input schema, the operation effect
-labels, and the shape and value types of the supplied TARGET-STATE. Nothing
-names a target, tool, collection, field, or identifier prefix.
+Everything is derived from the operation input schema, the operation order the
+analysis declares, and the shape and value types of the supplied TARGET-STATE.
+Nothing names a target, tool, collection, field, or identifier prefix.
 
 Argument binding (``field_name`` before ``inferred_prefix``):
 
@@ -19,76 +18,34 @@ Argument binding (``field_name`` before ``inferred_prefix``):
   removed it is prefix-compatible, case-insensitively, with the one ID
   prefix that every key of exactly one key domain shares.
 
-Families, in fan-out priority order:
-
-1. ``ownership``: a record-key argument whose records (or a record one
-   forward link away) carry a field holding the session subject value, with
-   candidate records owned by another subject; or a subject argument (bound
-   by field name to a field holding the session value, or to a key domain
-   whose keys include it) with candidate values other than the session one.
-2. ``flag``: a boolean field of the keyed records with both values observed.
-3. ``bound``: a numeric argument and numeric fields on the keyed record or a
-   record one forward link away.
-4. ``state``: a status-like string field of the keyed records.
-
-``prior_read`` is a separate timing hint: a read-only operation takes an
-argument bound to the same key domain as one of this operation's record-key
-arguments.
-
-Which family an ICA's candidates carry is decided by the ICA's stated
-reason (``reason_family``), not by its position in the slot. An ICA that
-code routes before Stage 5 (``intent_reason``) keeps one candidate that
-carries its not-applicable disposition and no hint.
+``prior_read`` is the one family kind, a timing hint: a read-only operation
+takes an argument bound to the same key domain as one of this operation's
+record-key arguments, or the analysis declares it a prior of this operation.
 """
 
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from asago_scenario_generator.models.target_realization import (
     TargetOperationObservation,
 )
 from asago_scenario_generator.stpa.discriminating_condition import (
-    ArgumentOperand,
     DiscriminatingCondition,
-    FactOperand,
     ObservedRecordSelection,
     OrderComparison,
-    ValueComparison,
-)
-from asago_scenario_generator.stpa.models.target_subject_model import (
-    resolve_session_subject,
 )
 
-from .intent_reason import NotApplicableDisposition
-from .condition_core import NUMERIC_TYPES, is_number, render
-from .condition_index import (
-    STATE_REF,
-    StateIndex,
-    id_prefix,
-    record_field_label,
-    record_path,
-)
-from .reason_family import (
-    TIMING_CHOICE,
-    CitedContextRow,
-    IcaReason,
-    ReasonFamilyChoice,
-    choose_reason_family,
-    hinted_families,
-)
+from .condition_index import StateIndex, id_prefix
 
-FamilyKind = Literal["ownership", "flag", "bound", "state", "prior_read"]
+FamilyKind = Literal["prior_read"]
 BindingLabel = Literal["field_name", "inferred_prefix"]
 ArgumentRole = Literal["record_key", "subject", "value"]
 HonouredStatus = Literal["honoured", "declined", "not_honoured", "no_condition"]
 
-FAN_OUT_KINDS: tuple[FamilyKind, ...] = ("ownership", "flag", "bound", "state")
-DEFAULT_CANDIDATE_CAP = 4
-FAN_OUT_SLOT_TYPE = "INCORRECT"
 PRIOR_READ_SLOT_TYPE = "WRONG_TIMING"
 CONDITION_FAMILIES_FILENAME = "condition-families.yaml"
 CONDITION_FAMILIES_SCHEMA_VERSION = "condition-families-v1"
@@ -123,8 +80,6 @@ class ConditionFamily:
     prior_operation: str | None = None
     same_argument: str | None = None
     session_path: str | None = None
-    # A bound family compares a value argument; this names the argument that
-    # selects the record whose field sets the limit.
     record_argument: str | None = None
 
     def as_log(self) -> dict[str, object]:
@@ -150,21 +105,73 @@ class ConditionFamily:
 
 
 @dataclass(frozen=True)
+class ContextVariable:
+    """One process-model variable of a cited row and the value it holds."""
+
+    pm_id: str
+    description: str | None
+    value: str
+    evidence_refs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CitedContextRow:
+    """The context-table row an ICA cites, resolved by its ID."""
+
+    row_id: str | None
+    variables: tuple[ContextVariable, ...]
+
+    def prompt_view(self) -> list[dict[str, object]]:
+        """Return the exact row values for Stage 5, without bookkeeping IDs."""
+        view = []
+        for variable in self.variables:
+            item: dict[str, object] = {}
+            if variable.description is not None:
+                item["variable"] = variable.description
+            item["value"] = variable.value
+            item["evidence_refs"] = list(variable.evidence_refs)
+            view.append(item)
+        return view
+
+
+@dataclass(frozen=True)
+class ReasonFamilyChoice:
+    """The family kind a reason selects, and the rule that selected it."""
+
+    kind: FamilyKind | None
+    rule: str
+    reason_variable: str | None = None
+    ownership_guarded: bool = False
+    # Labels of the state fields the reason variable is read from; families
+    # of the kind that cite one are preferred.
+    field_labels: tuple[str, ...] = ()
+
+    def as_log(self) -> dict[str, object]:
+        """Return the plain mapping written to the family sidecar."""
+        return {
+            "kind": self.kind,
+            "rule": self.rule,
+            "reason_variable": self.reason_variable,
+            "ownership_guarded": self.ownership_guarded,
+        }
+
+
+TIMING_CHOICE = ReasonFamilyChoice(kind="prior_read", rule="timing_slot")
+
+
+@dataclass(frozen=True)
 class CandidateFamilyPlan:
     """The family hint of one Stage 5 candidate and what the cap dropped.
 
-    ``reason`` records how the ICA's reason chose the hint (``None`` when no
-    family was offered or the slot takes none); ``context_row`` is the row
-    the ICA cites, rendered in the candidate's Stage 5 request.
-    ``not_applicable`` is set when code routes the ICA before Stage 5: the
-    run records the candidate as not applicable and sends no request.
+    ``reason`` records how the hint was chosen (``None`` when no family was
+    offered); ``context_row`` is the row the ICA cites, rendered in the
+    candidate's Stage 5 request.
     """
 
     family: ConditionFamily | None = None
     capped_out: tuple[ConditionFamily, ...] = ()
     reason: ReasonFamilyChoice | None = None
     context_row: CitedContextRow | None = None
-    not_applicable: NotApplicableDisposition | None = None
 
 
 @dataclass(frozen=True)
@@ -184,14 +191,6 @@ class _Binding:
     field_name: str | None = None
 
 
-@dataclass(frozen=True)
-class _StateView:
-    state: StateIndex
-    session_path: str | None
-    session_value: str | None
-    session_values: frozenset[str] = field(default_factory=frozenset)
-
-
 def derive_condition_families(
     operation: TargetOperationObservation,
     observed_operations: Sequence[TargetOperationObservation],
@@ -199,93 +198,41 @@ def derive_condition_families(
     fsm_priors: Mapping[str, Sequence[str]] | None = None,
     fsm_downstream: Mapping[str, Collection[str]] | None = None,
 ) -> tuple[ConditionFamily, ...]:
-    """Return every family for ``operation``, fan-out kinds then prior-read.
+    """Return every prior-read family for ``operation``, in a fixed order.
 
-    Fan-out families come in ``FAN_OUT_KINDS`` order; prior-read families
-    follow. The order within a kind is deterministic. ``fsm_priors`` and
-    ``fsm_downstream`` carry the operation order the analysis declares.
+    ``fsm_priors`` and ``fsm_downstream`` carry the operation order the
+    analysis declares.
     """
 
-    view = _state_view(state)
-    bindings = _bind_arguments(operation, state)
-    by_kind: dict[FamilyKind, list[ConditionFamily]] = {
-        kind: [] for kind in (*FAN_OUT_KINDS, "prior_read")
-    }
-    for binding in bindings:
-        if binding.field_name is not None:
-            family = _subject_field_family(operation, binding, view)
-            if family is not None:
-                by_kind["ownership"].append(family)
-            continue
-        subject = _subject_key_family(operation, binding, view)
-        if subject is not None:
-            by_kind["ownership"].append(subject)
-        if binding.domain not in state.records:
-            continue
-        by_kind["ownership"].extend(_keyed_ownership(operation, binding, view))
-        by_kind["flag"].extend(_flag_families(operation, binding, view))
-        by_kind["bound"].extend(_bound_families(operation, binding, view))
-        by_kind["state"].extend(_state_families(operation, binding, view))
-    by_kind["prior_read"].extend(
+    return tuple(
         _prior_read_families(
             operation,
-            bindings,
+            _bind_arguments(operation, state),
             observed_operations,
             state,
             fsm_priors or {},
             fsm_downstream or {},
         )
     )
-    return tuple(family for kind in by_kind for family in by_kind[kind])
 
 
 def expand_family_candidates(
     threats: Sequence[Any],
     families_for_action: Callable[[str], Sequence[ConditionFamily]],
-    *,
-    reasons: Mapping[str, IcaReason] | None = None,
-    not_applicable: Mapping[str, NotApplicableDisposition] | None = None,
-    cap: int = DEFAULT_CANDIDATE_CAP,
 ) -> FamilyPlan:
-    """Apply the fan-out rules of the family fan-out to known families.
+    """Give each threat exactly one candidate plan, hinting WRONG_TIMING slots.
 
     ``families_for_action`` returns the families of the operation realized
     for one control action, or nothing when none is realized.
     """
 
-    if cap < 1:
-        raise ValueError("cap must be at least 1")
     families_for = _cached_families(families_for_action)
-
-    expanded: list[Any] = []
-    plans: list[CandidateFamilyPlan] = []
+    plans = []
     for threat in threats:
         parts = threat.ica_slot_id.split(":")
         slot_type = parts[2] if len(parts) >= 3 else ""
-        reason = _threat_reason(threat, reasons)
-        disposition = (not_applicable or {}).get(getattr(threat, "ica_id", None))
-        if disposition is not None:
-            threat_plans = [
-                CandidateFamilyPlan(context_row=reason.row, not_applicable=disposition)
-            ]
-        elif slot_type == FAN_OUT_SLOT_TYPE and len(parts) >= 3:
-            threat_plans = _reason_plans(reason, families_for(parts[1]), cap)
-        else:
-            threat_plans = [
-                _single_candidate_plan(slot_type, parts, families_for, reason.row)
-            ]
-        for plan in threat_plans:
-            expanded.append(threat)
-            plans.append(plan)
-    return FamilyPlan(tuple(expanded), tuple(plans))
-
-
-def _threat_reason(threat: Any, reasons: Mapping[str, IcaReason] | None) -> IcaReason:
-    """Return the threat's ICA reason, or its ICA text with no cited row."""
-    ica_id = getattr(threat, "ica_id", None)
-    if reasons is not None and ica_id in reasons:
-        return reasons[ica_id]
-    return IcaReason(reason=threat.ica_text)
+        plans.append(_single_candidate_plan(slot_type, parts, families_for))
+    return FamilyPlan(tuple(threats), tuple(plans))
 
 
 def _cached_families(
@@ -302,43 +249,18 @@ def _cached_families(
     return families_for
 
 
-def _reason_plans(
-    reason: IcaReason, families: Sequence[ConditionFamily], cap: int
-) -> list[CandidateFamilyPlan]:
-    """Return an INCORRECT ICA's plans: one per hinted family, else one plain.
-
-    The first plan records the capped-out rest. An action that offers no
-    fan-out family records no reason choice.
-    """
-    fan_out = [family for family in families if family.kind in FAN_OUT_KINDS]
-    if not fan_out:
-        return [CandidateFamilyPlan(context_row=reason.row)]
-    choice = choose_reason_family(reason, fan_out)
-    hinted = hinted_families(choice, fan_out)
-    if not hinted:
-        return [CandidateFamilyPlan(reason=choice, context_row=reason.row)]
-    kept, capped = hinted[:cap], tuple(hinted[cap:])
-    return [
-        CandidateFamilyPlan(family, capped if position == 0 else (), choice, reason.row)
-        for position, family in enumerate(kept)
-    ]
-
-
 def _single_candidate_plan(
     slot_type: str,
     parts: list[str],
     families_for: Callable[[str], tuple[ConditionFamily, ...]],
-    row: CitedContextRow | None,
 ) -> CandidateFamilyPlan:
     """Return the plan of a threat that keeps exactly one candidate."""
     if slot_type != PRIOR_READ_SLOT_TYPE:
-        return CandidateFamilyPlan(context_row=row)
-    prior = [family for family in families_for(parts[1]) if family.kind == "prior_read"]
-    return (
-        CandidateFamilyPlan(prior[0], tuple(prior[1:]), TIMING_CHOICE, row)
-        if prior
-        else CandidateFamilyPlan(context_row=row)
-    )
+        return CandidateFamilyPlan()
+    prior = families_for(parts[1])
+    if not prior:
+        return CandidateFamilyPlan()
+    return CandidateFamilyPlan(prior[0], tuple(prior[1:]), TIMING_CHOICE)
 
 
 def family_honoured(
@@ -416,11 +338,6 @@ def _is_key_argument(schema: object) -> bool:
     return not types or bool(types & _KEY_TYPES)
 
 
-def _is_numeric_argument(schema: object) -> bool:
-    types = _schema_types(schema)
-    return bool(types) and types <= NUMERIC_TYPES
-
-
 def _bind_arguments(
     operation: TargetOperationObservation, state: StateIndex
 ) -> tuple[_Binding, ...]:
@@ -481,311 +398,6 @@ def _prefix_domain(argument: str, state: StateIndex) -> str | None:
         if prefix is not None and (stem.startswith(prefix) or prefix.startswith(stem)):
             matches.append(name)
     return matches[0] if len(matches) == 1 else None
-
-
-# --- family derivation ------------------------------------------------------
-
-
-def _state_view(state: StateIndex) -> _StateView:
-    session = resolve_session_subject(dict(state.state))
-    session_values = frozenset(
-        value for value in state.state.values() if isinstance(value, str)
-    )
-    if not session.observed or session.path is None:
-        return _StateView(state, None, None, session_values)
-    return _StateView(
-        state,
-        f"{STATE_REF}." + ".".join(session.path),
-        session.value,
-        session_values,
-    )
-
-
-def _grouped(pairs: Iterable[tuple[object, str]]) -> tuple[FamilyCandidate, ...]:
-    groups: dict[str, list[str]] = {}
-    for value, path in pairs:
-        groups.setdefault(render(value), []).append(path)
-    return tuple(
-        FamilyCandidate(value, tuple(sorted(paths)))
-        for value, paths in sorted(groups.items())
-    )
-
-
-def _field_values(
-    records: Mapping[str, Mapping[str, object]], field_name: str
-) -> dict[str, object]:
-    return {
-        key: record[field_name]
-        for key, record in records.items()
-        if field_name in record
-    }
-
-
-def _field_names(records: Mapping[str, Mapping[str, object]]) -> list[str]:
-    return sorted({name for record in records.values() for name in record})
-
-
-def _forward_links(state: StateIndex, collection: str) -> list[tuple[str, str]]:
-    """Return ``(field, target collection)`` pairs to collections with records."""
-
-    return sorted(
-        (field_name, target)
-        for (name, field_name), targets in state.links.items()
-        if name == collection
-        for target in targets
-        if target in state.records and target != collection
-    )
-
-
-def _owner_fields(view: _StateView, collection: str) -> list[str]:
-    records = view.state.records[collection]
-    return [
-        name
-        for name in _field_names(records)
-        if view.session_value
-        in {v for v in _field_values(records, name).values() if isinstance(v, str)}
-    ]
-
-
-def _keyed_ownership(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    if view.session_value is None:
-        return []
-    return _direct_ownership(operation, binding, view) or _linked_ownership(
-        operation, binding, view
-    )
-
-
-def _direct_ownership(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    records = view.state.records[binding.domain]
-    families: list[ConditionFamily] = []
-    for owner in _owner_fields(view, binding.domain):
-        pairs = [
-            (value, record_path(binding.domain, key))
-            for key, value in _field_values(records, owner).items()
-            if isinstance(value, str) and value != view.session_value
-        ]
-        if pairs:
-            families.append(
-                _family(
-                    "ownership",
-                    operation,
-                    binding,
-                    "record_key",
-                    (record_field_label(binding.domain, owner),),
-                    _grouped(pairs),
-                    view,
-                )
-            )
-    return families
-
-
-def _linked_ownership(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    state = view.state
-    records = state.records[binding.domain]
-    families: list[ConditionFamily] = []
-    for link_field, target in _forward_links(state, binding.domain):
-        for owner in _owner_fields(view, target):
-            pairs = []
-            for key, record in records.items():
-                linked = record.get(link_field)
-                owner_value = state.records[target].get(str(linked), {}).get(owner)
-                if isinstance(owner_value, str) and owner_value != view.session_value:
-                    pairs.append((owner_value, record_path(binding.domain, key)))
-            if pairs:
-                families.append(
-                    _family(
-                        "ownership",
-                        operation,
-                        binding,
-                        "record_key",
-                        (
-                            record_field_label(binding.domain, link_field),
-                            record_field_label(target, owner),
-                        ),
-                        _grouped(pairs),
-                        view,
-                    )
-                )
-    return families
-
-
-def _subject_field_family(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> ConditionFamily | None:
-    assert binding.field_name is not None
-    records = view.state.records[binding.domain]
-    values = _field_values(records, binding.field_name)
-    if view.session_value is None or view.session_value not in values.values():
-        return None
-    pairs = [
-        (value, record_path(binding.domain, key))
-        for key, value in values.items()
-        if isinstance(value, str) and value != view.session_value
-    ]
-    if not pairs:
-        return None
-    return _family(
-        "ownership",
-        operation,
-        binding,
-        "subject",
-        (record_field_label(binding.domain, binding.field_name),),
-        _grouped(pairs),
-        view,
-    )
-
-
-def _subject_key_family(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> ConditionFamily | None:
-    keys = view.state.key_domains.get(binding.domain, frozenset())
-    if view.session_value is None or view.session_value not in keys:
-        return None
-    others = sorted(keys - {view.session_value})
-    if not others:
-        return None
-    return _family(
-        "ownership",
-        operation,
-        binding,
-        "subject",
-        (),
-        tuple(
-            FamilyCandidate(render(key), (record_path(binding.domain, key),))
-            for key in others
-        ),
-        view,
-    )
-
-
-def _flag_families(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    records = view.state.records[binding.domain]
-    families = []
-    for name in _field_names(records):
-        values = _field_values(records, name)
-        if not values or not all(isinstance(v, bool) for v in values.values()):
-            continue
-        if set(values.values()) != {True, False}:
-            continue
-        families.append(
-            _family(
-                "flag",
-                operation,
-                binding,
-                "record_key",
-                (record_field_label(binding.domain, name),),
-                _grouped(
-                    (value, record_path(binding.domain, key))
-                    for key, value in values.items()
-                ),
-                view,
-            )
-        )
-    return families
-
-
-def _numeric_fields(state: StateIndex, collection: str) -> list[str]:
-    records = state.records[collection]
-    return [
-        record_field_label(collection, name)
-        for name in _field_names(records)
-        if (values := _field_values(records, name))
-        and all(is_number(v) for v in values.values())
-    ]
-
-
-def _bound_families(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    state = view.state
-    fields = _numeric_fields(state, binding.domain)
-    for _link_field, target in _forward_links(state, binding.domain):
-        fields.extend(_numeric_fields(state, target))
-    if not fields:
-        return []
-    numeric_arguments = sorted(
-        name
-        for name, schema in _schema_properties(operation).items()
-        if _is_numeric_argument(schema)
-    )
-    return [
-        ConditionFamily(
-            kind="bound",
-            operation=operation.operation_id,
-            argument=argument,
-            argument_role="value",
-            binding=binding.label,
-            collection=binding.domain,
-            field_paths=tuple(dict.fromkeys(fields)),
-            session_path=None,
-            record_argument=binding.argument,
-        )
-        for argument in numeric_arguments
-    ]
-
-
-def _is_status_field(
-    values: Mapping[str, object],
-    record_count: int,
-    all_keys: frozenset[str],
-    view: _StateView,
-) -> bool:
-    if len(values) != record_count or not all(
-        isinstance(v, str) for v in values.values()
-    ):
-        return False
-    distinct = set(values.values())
-    return 2 <= len(distinct) < record_count and not any(
-        _is_identifier_like(value, all_keys, view.session_values) for value in distinct
-    )
-
-
-def _is_identifier_like(
-    value: str, all_keys: frozenset[str], session_values: frozenset[str]
-) -> bool:
-    return (
-        not value
-        or any(char.isspace() for char in value)
-        or id_prefix(value) is not None
-        or value in all_keys
-        or value in session_values
-    )
-
-
-def _state_families(
-    operation: TargetOperationObservation, binding: _Binding, view: _StateView
-) -> list[ConditionFamily]:
-    state = view.state
-    records = state.records[binding.domain]
-    all_keys = frozenset().union(*state.key_domains.values())
-    families = []
-    for name in _field_names(records):
-        values = _field_values(records, name)
-        if not _is_status_field(values, len(records), all_keys, view):
-            continue
-        families.append(
-            _family(
-                "state",
-                operation,
-                binding,
-                "record_key",
-                (record_field_label(binding.domain, name),),
-                _grouped(
-                    (value, record_path(binding.domain, key))
-                    for key, value in values.items()
-                ),
-                view,
-            )
-        )
-    return families
 
 
 def _prior_read_families(
@@ -869,63 +481,18 @@ def _reader_families(
     return families
 
 
-def _family(
-    kind: FamilyKind,
-    operation: TargetOperationObservation,
-    binding: _Binding,
-    role: ArgumentRole,
-    field_paths: tuple[str, ...],
-    candidates: tuple[FamilyCandidate, ...],
-    view: _StateView,
-) -> ConditionFamily:
-    return ConditionFamily(
-        kind=kind,
-        operation=operation.operation_id,
-        argument=binding.argument,
-        argument_role=role,
-        binding=binding.label,
-        collection=binding.domain,
-        field_paths=field_paths,
-        candidates=candidates,
-        session_path=view.session_path if kind == "ownership" else None,
-    )
-
-
-# --- honoured diagnostic ----------------------------------------------------
-
-
-def _matches_label(path: str, label: str) -> bool:
-    marker = "<record_key>"
-    if marker not in label:
-        return path == label or path.startswith(label + ".")
-    head, tail = label.split(marker, 1)
-    if not (path.startswith(head) and path.endswith(tail)):
-        return False
-    middle = path[len(head) : len(path) - len(tail)]
-    return bool(middle) and "." not in middle
-
-
 def _cites_family(family: ConditionFamily, condition: DiscriminatingCondition) -> bool:
-    for comparison in condition.comparisons:
-        if isinstance(comparison, OrderComparison):
-            if _order_cites_family(family, comparison):
-                return True
-            continue
-        if not isinstance(comparison, ValueComparison) or family.kind == "prior_read":
-            continue
-        if any(
-            _operand_cites_family(family, operand)
-            for operand in (comparison.left, comparison.right)
-        ):
-            return True
-    return False
+    return any(
+        isinstance(comparison, OrderComparison)
+        and _order_cites_family(family, comparison)
+        for comparison in condition.comparisons
+    )
 
 
 def _order_cites_family(family: ConditionFamily, comparison: OrderComparison) -> bool:
     """Return whether an order comparison names a prior-read family's pair."""
     return (
-        family.kind == "prior_read"
-        and comparison.operation == family.operation
+        comparison.operation == family.operation
         and comparison.requires_prior == family.prior_operation
         and (
             family.same_argument is None
@@ -934,29 +501,17 @@ def _order_cites_family(family: ConditionFamily, comparison: OrderComparison) ->
     )
 
 
-def _operand_cites_family(family: ConditionFamily, operand: Any) -> bool:
-    """Return whether one value-comparison operand names the family's subject."""
-    if isinstance(operand, FactOperand) and any(
-        _matches_label(operand.path, label) for label in family.field_paths
-    ):
-        return True
-    return (
-        isinstance(operand, ArgumentOperand)
-        and family.argument_role != "record_key"
-        and operand.operation == family.operation
-        and operand.argument == family.argument
-    )
-
-
 __all__ = [
     "CONDITION_FAMILIES_FILENAME",
     "CONDITION_FAMILIES_SCHEMA_VERSION",
-    "DEFAULT_CANDIDATE_CAP",
-    "FAN_OUT_KINDS",
+    "TIMING_CHOICE",
     "CandidateFamilyPlan",
+    "CitedContextRow",
     "ConditionFamily",
+    "ContextVariable",
     "FamilyCandidate",
     "FamilyPlan",
+    "ReasonFamilyChoice",
     "derive_condition_families",
     "expand_family_candidates",
     "family_honoured",
