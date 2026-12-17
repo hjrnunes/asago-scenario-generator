@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import BaseModel
@@ -10,13 +11,26 @@ from pydantic import BaseModel
 from asago_scenario_generator.stpa.infra.llm import (
     LLMClient,
     LLMResult,
-    _apply_legacy_json_fallback,
-    _guided_json_enabled,
-    _guided_json_extra_body,
+    _json_schema_response_format,
+    _openrouter_json_object_mode,
     _prompt_messages,
+    _resolve_api_key,
+    _resolve_base_url,
+    _resolve_model,
+    _thinking_extra_body,
     _token_usage,
     _top_k_extra_body,
 )
+
+
+@pytest.fixture(autouse=True)
+def _model_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every client a model name unless a test sets or removes it."""
+    monkeypatch.setenv("ASAGO_SCENARIO_GENERATOR_MODEL_NAME", "test-model")
+
+
+class _OpenRouterPayload(BaseModel):
+    exact_field: str
 
 
 class TestInfraLLMClient:
@@ -108,7 +122,6 @@ class TestInfraLLMComplete:
     def _make_mock_client(
         self,
         content="response",
-        parsed=None,
         prompt_tokens=100,
         completion_tokens=50,
         usage="default",
@@ -118,7 +131,6 @@ class TestInfraLLMComplete:
 
         mock_msg = MagicMock()
         mock_msg.content = content
-        mock_msg.parsed = parsed if parsed is not None else content
 
         mock_choice = MagicMock()
         mock_choice.message = mock_msg
@@ -136,7 +148,6 @@ class TestInfraLLMComplete:
 
         client._client = MagicMock()
         client._client.chat.completions.create.return_value = mock_response
-        client._client.beta.chat.completions.parse.return_value = mock_response
         return client
 
     def test_complete_unstructured_returns_content(self):
@@ -149,27 +160,89 @@ class TestInfraLLMComplete:
         assert result.duration_ms >= 0
         assert result.duration_ms < 60000
 
-    def test_complete_structured_returns_parsed(self):
-        """Complete with response_format returns parsed content."""
-        client = self._make_mock_client(parsed={"key": "value"})
-        result = client.complete("system", "user", response_format=dict)
-        assert result.content == {"key": "value"}
+    def test_strict_completion_rejects_a_non_pydantic_response_format(self):
+        """A strict structured request needs a Pydantic schema; none is sent."""
+        client = self._make_mock_client()
 
-    def test_complete_allow_unvalidated_uses_raw_content(self):
-        """Unvalidated structured calls return raw JSON for post-processing."""
+        with pytest.raises(TypeError, match="Pydantic model class"):
+            client.complete("system", "user", response_format=dict)
+
+        assert not client._client.method_calls
+
+    def test_qwen_controls_use_supported_request_body(self):
+        """Thinking and strict output use the vLLM-supported request fields."""
+        client = self._make_mock_client(content='{"exact_field": "value"}')
+        client.enable_thinking = False
+        client.use_guided_decoding = True
+
+        client.complete("system", "user", response_format=_OpenRouterPayload)
+
+        sent = client._client.chat.completions.create.call_args.kwargs
+        assert sent["extra_body"] == {
+            "chat_template_kwargs": {"enable_thinking": False}
+        }
+        assert sent["response_format"]["type"] == "json_schema"
+        assert "guided_json" not in sent["extra_body"]
+
+    def test_gemma_compatible_request_omits_thinking_control(self):
+        """Profiles without the switch keep their existing request shape."""
+        client = self._make_mock_client(content="response")
+        client.top_k = 64
+
+        client.complete("system", "user")
+
+        sent = client._client.chat.completions.create.call_args.kwargs
+        assert sent["extra_body"] == {"top_k": 64}
+        assert "chat_template_kwargs" not in sent["extra_body"]
+
+    def test_openrouter_structured_completion_uses_json_object_mode(self):
+        """OpenRouter structured output uses JSON-object mode."""
         client = self._make_mock_client(content='{"key": "value"}')
-        result = client.complete(
-            "system",
-            "user",
-            response_format=dict,
-            allow_unvalidated=True,
-        )
+        client.base_url = "https://openrouter.ai/api/v1"
+
+        result = client.complete("system", "user", response_format=dict)
+
         assert result.content == '{"key": "value"}'
-        assert client._client.chat.completions.create.called
         assert client._client.chat.completions.create.call_args.kwargs[
             "response_format"
         ] == {"type": "json_object"}
-        assert not client._client.beta.chat.completions.parse.called
+
+    def test_openrouter_json_object_mode_ignores_guided_decoding(self):
+        """The profile's guided-decoding switch does not turn the mode into a schema."""
+        client = self._make_mock_client(content='{"exact_field": "value"}')
+        client.base_url = "https://openrouter.ai/api/v1"
+        client.use_guided_decoding = True
+
+        result = client.complete("system", "user", response_format=_OpenRouterPayload)
+
+        sent = client._client.chat.completions.create.call_args.kwargs
+        assert sent["response_format"] == {"type": "json_object"}
+        assert isinstance(result.content, str)
+
+    def test_a_structured_request_off_openrouter_always_sends_the_schema(self):
+        """Without JSON-object mode, a structured call sends its model's schema."""
+        client = self._make_mock_client(content='{"exact_field": "value"}')
+
+        client.complete("system", "user", response_format=_OpenRouterPayload)
+
+        sent = client._client.chat.completions.create.call_args.kwargs
+        assert sent["response_format"] == _json_schema_response_format(
+            _OpenRouterPayload
+        )
+
+    def test_openrouter_structured_prompt_carries_exact_schema(self):
+        """Portable JSON mode still gives the model the exact field contract."""
+        client = self._make_mock_client(content='{"exact_field": "value"}')
+        client.base_url = "https://openrouter.ai/api/v1"
+
+        result = client.complete("system", "user", response_format=_OpenRouterPayload)
+
+        sent_user_prompt = client._client.chat.completions.create.call_args.kwargs[
+            "messages"
+        ][1]["content"]
+        assert "Use the property names exactly as written" in sent_user_prompt
+        assert '"exact_field"' in sent_user_prompt
+        assert result.user_prompt == sent_user_prompt
 
     def test_complete_passes_effective_max_tokens(self):
         """Complete passes max_completion_tokens to the API."""
@@ -211,11 +284,11 @@ class TestInfraLLMComplete:
         assert result.completion_tokens == 100
 
     def test_complete_handles_missing_usage(self):
-        """Complete handles response with no usage info (defaults to 0)."""
+        """Complete preserves missing provider usage as unavailable."""
         client = self._make_mock_client(usage=None)
         result = client.complete("s", "u")
-        assert result.prompt_tokens == 0
-        assert result.completion_tokens == 0
+        assert result.prompt_tokens is None
+        assert result.completion_tokens is None
 
 
 class TestInfraLLMHelpers:
@@ -228,40 +301,25 @@ class TestInfraLLMHelpers:
             {"role": "user", "content": "usr"},
         ]
 
-    def test_guided_json_enabled_requires_all_three(self):
-        """_guided_json_enabled needs decoding, unvalidated, and a schema."""
-
-        class _Model(BaseModel):
-            val: int
-
-        assert _guided_json_enabled(True, True, _Model) is True
-        assert _guided_json_enabled(False, True, _Model) is False
-        assert _guided_json_enabled(True, False, _Model) is False
-        assert _guided_json_enabled(True, True, None) is False
-
-    def test_apply_legacy_json_fallback_sets_json_object(self):
-        """_apply_legacy_json_fallback adds json_object when guided is off."""
-        kwargs: dict = {}
-        _apply_legacy_json_fallback(kwargs, True, dict, False)
-        assert kwargs["response_format"] == {"type": "json_object"}
-
-    def test_apply_legacy_json_fallback_skips_when_guided(self):
-        """_apply_legacy_json_fallback leaves kwargs alone with guided_json."""
-        kwargs: dict = {}
-        _apply_legacy_json_fallback(kwargs, True, dict, True)
-        assert kwargs == {}
-
-    def test_apply_legacy_json_fallback_skips_unstructured(self):
-        """_apply_legacy_json_fallback does nothing without a schema."""
-        kwargs: dict = {}
-        _apply_legacy_json_fallback(kwargs, True, None, False)
-        assert kwargs == {}
+    @pytest.mark.parametrize(
+        ("base_url", "schema", "expected"),
+        [
+            ("https://openrouter.ai/api/v1", _OpenRouterPayload, True),
+            ("https://openrouter.ai/api/v1", None, False),
+            ("https://models.example.test/v1", _OpenRouterPayload, False),
+            (None, _OpenRouterPayload, False),
+        ],
+        ids=["openrouter", "no_schema", "other_host", "no_host"],
+    )
+    def test_openrouter_json_object_mode(self, base_url, schema, expected):
+        """JSON-object mode applies to a structured call on an OpenRouter host."""
+        assert _openrouter_json_object_mode(base_url, schema) is expected
 
     def test_token_usage_normalizes_missing_usage(self):
-        """_token_usage falls back to a zeroed token record."""
+        """_token_usage falls back to an unavailable token record."""
         usage = _token_usage(type("R", (), {"usage": None})())
-        assert usage.prompt_tokens == 0
-        assert usage.completion_tokens == 0
+        assert usage.prompt_tokens is None
+        assert usage.completion_tokens is None
 
     def test_token_usage_preserves_usage(self):
         """_token_usage returns the response's own usage record."""
@@ -273,13 +331,182 @@ class TestInfraLLMHelpers:
         assert _top_k_extra_body(40) == {"top_k": 40}
         assert _top_k_extra_body(None) == {}
 
-    def test_guided_json_extra_body(self):
-        """_guided_json_extra_body embeds the schema for guided decoding."""
+    def test_json_schema_response_format(self):
+        """Strict output uses response_format rather than legacy guided_json."""
 
         class _Model(BaseModel):
             val: int
 
-        body = _guided_json_extra_body(True, _Model)
-        assert body["guided_json"] == _Model.model_json_schema()
-        assert _guided_json_extra_body(False, _Model) == {}
-        assert _guided_json_extra_body(True, None) == {}
+        body = _json_schema_response_format(_Model)
+        assert body["type"] == "json_schema"
+        assert body["json_schema"]["schema"] == _Model.model_json_schema()
+
+    def test_thinking_extra_body_is_profile_scoped(self):
+        assert _thinking_extra_body(False) == {
+            "chat_template_kwargs": {"enable_thinking": False}
+        }
+        assert _thinking_extra_body(None) == {}
+
+
+_BASE_URL_ENV = "ASAGO_SCENARIO_GENERATOR_MODEL_BASE_URL"
+_API_KEY_ENV = "ASAGO_SCENARIO_GENERATOR_API_KEY"
+_MODEL_ENV = "ASAGO_SCENARIO_GENERATOR_MODEL_NAME"
+
+
+@pytest.mark.parametrize(
+    ("resolver", "env_var", "explicit", "env_value", "expected"),
+    [
+        (
+            _resolve_base_url,
+            _BASE_URL_ENV,
+            "http://explicit.invalid",
+            "http://env.invalid",
+            "http://explicit.invalid",
+        ),
+        (
+            _resolve_base_url,
+            _BASE_URL_ENV,
+            None,
+            "http://env.invalid",
+            "http://env.invalid",
+        ),
+        (_resolve_base_url, _BASE_URL_ENV, None, None, None),
+        (_resolve_api_key, _API_KEY_ENV, "mykey", "envkey", "mykey"),
+        (_resolve_api_key, _API_KEY_ENV, None, "envkey", "envkey"),
+        (_resolve_api_key, _API_KEY_ENV, None, None, "unused"),
+        (_resolve_model, _MODEL_ENV, "mymodel", "envmodel", "mymodel"),
+        (_resolve_model, _MODEL_ENV, None, "envmodel", "envmodel"),
+    ],
+    ids=[
+        "base_url_explicit",
+        "base_url_env",
+        "base_url_unset",
+        "api_key_explicit",
+        "api_key_env",
+        "api_key_default",
+        "model_explicit",
+        "model_env",
+    ],
+)
+def test_setting_resolution_order(
+    monkeypatch, resolver, env_var, explicit, env_value, expected
+):
+    """An explicit argument beats the environment, which beats the default."""
+    if env_value is None:
+        monkeypatch.delenv(env_var, raising=False)
+    else:
+        monkeypatch.setenv(env_var, env_value)
+    assert resolver(explicit) == expected
+
+
+@pytest.mark.parametrize("env_value", [None, ""])
+def test_model_without_an_argument_or_environment_raises(monkeypatch, env_value):
+    """No model is guessed: a missing or empty model name stops the client."""
+    if env_value is None:
+        monkeypatch.delenv(_MODEL_ENV, raising=False)
+    else:
+        monkeypatch.setenv(_MODEL_ENV, env_value)
+    with pytest.raises(ValueError, match=f"No model configured.*{_MODEL_ENV}"):
+        _resolve_model(None)
+
+
+class _Schema(BaseModel):
+    value: str
+
+
+def _make_client(**kwargs) -> LLMClient:
+    """An LLMClient whose OpenAI transport is a MagicMock, so no request can escape."""
+    client = LLMClient(
+        base_url="http://test-endpoint.invalid",
+        api_key="test-key",
+        model="test-model",
+        **kwargs,
+    )
+    client._client = MagicMock()
+    return client
+
+
+def _create_response(content: str) -> MagicMock:
+    response = MagicMock()
+    response.usage = SimpleNamespace(prompt_tokens=3, completion_tokens=4)
+    response.choices = [SimpleNamespace(message=SimpleNamespace(content=content))]
+    return response
+
+
+@pytest.mark.parametrize(
+    ("client_args", "call_args", "call_kwargs", "present", "absent"),
+    [
+        ({}, (100, 0.5), {}, {"max_completion_tokens": 100}, ()),
+        ({}, (None, 0.5), {}, {}, ("max_completion_tokens",)),
+        ({"top_p": 0.5}, (None, 0.5), {}, {"top_p": 0.5}, ()),
+        ({"top_p": None}, (None, 0.5), {}, {}, ("top_p",)),
+        ({}, (None, 0.7), {}, {"temperature": 0.7}, ()),
+        ({"top_k": 10}, (None, 0.5), {}, {"extra_body": {"top_k": 10}}, ()),
+        ({}, (None, 0.5), {}, {}, ("extra_body",)),
+    ],
+    ids=[
+        "max_tokens_set",
+        "max_tokens_omitted",
+        "top_p_set",
+        "top_p_omitted",
+        "temperature_always_set",
+        "top_k_in_extra_body",
+        "no_extra_body_when_empty",
+    ],
+)
+def test_build_extra_kwargs(client_args, call_args, call_kwargs, present, absent):
+    """Each optional control reaches the request only when it is set."""
+    kwargs = _make_client(**client_args)._build_extra_kwargs(*call_args, **call_kwargs)
+    for key, value in present.items():
+        assert kwargs[key] == value
+    for key in absent:
+        assert key not in kwargs
+
+
+@pytest.mark.parametrize(
+    ("response_format", "json_object_mode", "content", "strict_schema"),
+    [
+        (_Schema, False, '{"value":"parsed-content"}', True),
+        (_Schema, True, "raw-text", False),
+        (None, False, "raw-text", False),
+    ],
+    ids=["strict_schema", "json_object_mode", "no_format"],
+)
+def test_request_completion_always_uses_create_and_the_first_choice(
+    response_format, json_object_mode, content, strict_schema
+):
+    """Every branch goes through chat.completions.create and returns choices[0]."""
+    client = _make_client()
+    client._client.chat.completions.create.return_value = _create_response(content)
+
+    _, returned = client._request_completion(
+        [{"role": "user", "content": "hi"}],
+        response_format,
+        {},
+        json_object_mode=json_object_mode,
+    )
+
+    assert returned == content
+    client._client.chat.completions.create.assert_called_once()
+    if strict_schema:
+        sent = client._client.chat.completions.create.call_args.kwargs
+        assert sent["response_format"] == _json_schema_response_format(_Schema)
+
+
+def test_explicit_controls_override_client_defaults():
+    """Explicit max tokens and temperature reach the provider call and the duration is recorded."""
+    client = _make_client(max_completion_tokens=200, temperature=0.2)
+    client._client.chat.completions.create.return_value = _create_response("raw")
+
+    with patch(
+        "asago_scenario_generator.stpa.infra.llm.time.perf_counter_ns",
+        side_effect=[1_000_000_000, 1_123_000_000],
+    ):
+        result = client.complete(
+            "system", "user", max_completion_tokens=100, temperature=0.7
+        )
+
+    sent = client._client.chat.completions.create.call_args.kwargs
+    assert sent["max_completion_tokens"] == 100
+    assert sent["temperature"] == 0.7
+    assert result.duration_ms == 123

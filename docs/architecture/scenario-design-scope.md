@@ -1,3 +1,5 @@
+> **Historical design note:** This document captures an earlier taxonomy- and `CapabilityProfile`-based design exploration. For the current STPA-driven producer architecture, see [overview.md](overview.md).
+
 # Scenario Design and Generation: Scope and Findings
 
 Exploratory analysis of the problem of LLM-driven red-teaming scenario design and generation for LLM and Agentic AI
@@ -10,8 +12,8 @@ policy-mapper) and a free-form use case description.
 
 **References**:
 
-- [MAESTRO Methodology Analysis](maestro-methodology-analysis.md)
-- [Threat Modeling Agentic AI — Schneider](threat-modeling-agentic-ai-schneider.md)
+- MAESTRO Methodology Analysis (historical background reference)
+- Threat Modeling Agentic AI — Schneider (historical background reference)
 - OWASP Agentic AI Threats and Mitigations v1.1 (Dec 2025)
 - OWASP Top 10 for LLM Applications 2025
 - NIST AI 100-2 Adversarial ML Taxonomy
@@ -467,6 +469,12 @@ Derived from Schneider's node selection criteria (Part 2: micro simulations):
   specific OWASP sub-scenario template.
 - **Filter scenarios by depth**: All relevant sub-scenarios are generated. Prioritization is for navigation, not
   exclusion.
+- **Generate scenarios where a correct control action fails to take effect**: A controller that issues the right
+  action, which is then not carried out or does not prevent the harm, is a failure downstream of the controller, not an
+  unsafe control action. The ICA hazard verifier reports such a finding's action state as `performed_without_effect`;
+  code rejects it as `contradictory` with the rejection reason `correct_action_without_effect`, gives it no correction
+  round, and the finding stops at `ica_hazard_correct_action_without_effect`. It is never accepted as
+  `performed_unsafe`.
 
 ---
 

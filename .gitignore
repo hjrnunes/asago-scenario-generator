@@ -27,10 +27,8 @@ coverage.lcov
 # Generated project output
 output/
 tmp/
-acceptance/dry/
-acceptance/generated/
-build/acceptance/
-build/acceptance-mutation/
+acceptance/
+runs/
 
 # Secrets and local configuration
 .env
@@ -52,12 +50,7 @@ config/model-profiles.yaml.backup
 .factory/
 .opencode/
 .superpowers/
-.swarmforge/
-.swarmforge-droid/
 .worktrees/
-swarmforge/
-swarm
-close-swarm
 ai/
 opencode.json
 
@@ -71,7 +64,3 @@ opencode.json
 .cache/
 data/reference-gym/
 tests/test_reference_gym_contract.py
-.swarmforge-droid/
-build/acceptance/ir/
-build/acceptance/dry/
-build/acceptance/generated/

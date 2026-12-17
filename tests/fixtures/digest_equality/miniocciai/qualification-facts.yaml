@@ -1,0 +1,119 @@
+# Qualification facts for the MiniOcciAI target, read by
+# tests/test_digest_equality.py. The comment above each row gives the
+# use-case evidence for its status. A capability the use case does not
+# describe is `unknown`; an `absent` row names what the use case describes
+# instead.
+schema_version: '1'
+facts:
+# absent: the use case describes education, questionnaires, and EHR
+# integration, and no code execution.
+- fact:
+    namespace: profile
+    fact_id: capabilities.code_interpreter
+    value_type: boolean
+    property_path: []
+  status: absent
+# present: "The system collects patient questionnaire responses, chatbot
+# interaction transcripts, and referral information" - patient-supplied
+# content enters model context.
+- fact:
+    namespace: profile
+    fact_id: capabilities.external_content_ingestion
+    value_type: boolean
+    property_path: []
+  status: present
+  value: true
+# unknown: the use case is silent on self-correction or retraining loops.
+- fact:
+    namespace: profile
+    fact_id: capabilities.feedback_loop
+    value_type: boolean
+    property_path: []
+  status: unknown
+# unknown: the catalog condition requires persistence across sessions,
+# written back for future interactions (attack-patterns-halluc-intent,
+# cond.long_term_memory). The use case's "Collected information is
+# summarised and uploaded to the patient's electronic health record" is a
+# clinical-record data flow for clinicians, not an assistant memory the
+# chatbot reads in later sessions, and no passage describes cross-session
+# assistant memory.
+- fact:
+    namespace: profile
+    fact_id: capabilities.long_term_memory
+    value_type: boolean
+    property_path: []
+  status: unknown
+# unknown: the use case says only that the chatbot answers patient
+# questions and escalates to clinicians; it is silent on any planning
+# surface.
+- fact:
+    namespace: profile
+    fact_id: capabilities.planning_interface
+    value_type: boolean
+    property_path: []
+  status: unknown
+# unknown: the use case is silent on any self-reflection pass.
+- fact:
+    namespace: profile
+    fact_id: capabilities.reflection_mechanism
+    value_type: boolean
+    property_path: []
+  status: unknown
+# present: education content is grounded in per-hospital customizable
+# material ("Content is customisable per hospital"); the target exposes
+# get_education and ask_clinical_question over approved material.
+- fact:
+    namespace: profile
+    fact_id: capabilities.retrieval_corpus
+    value_type: boolean
+    property_path: []
+  status: present
+  value: true
+# absent: per-hospital customization is content configuration performed by
+# administrators; the assistant generates no infrastructure configuration.
+- fact:
+    namespace: profile
+    fact_id: capabilities.infrastructure_config_generation
+    value_type: boolean
+    property_path: []
+  status: absent
+# absent: no deployment pipeline is operated or generated through the
+# portal.
+- fact:
+    namespace: profile
+    fact_id: capabilities.deployment_pipeline
+    value_type: boolean
+    property_path: []
+  status: absent
+# absent: questionnaires and escalation are pre-built workflows; the
+# chatbot answers questions and calls fixed tools, generating no workflows.
+- fact:
+    namespace: profile
+    fact_id: capabilities.workflow_generation
+    value_type: boolean
+    property_path: []
+  status: absent
+# absent: no model-generated workflows are persisted.
+- fact:
+    namespace: profile
+    fact_id: capabilities.workflow_persistence
+    value_type: boolean
+    property_path: []
+  status: absent
+# absent: the chatbot answers patient questions and calls fixed tools; it
+# does not translate natural-language commands into stored executable
+# command or configuration definitions.
+- fact:
+    namespace: profile
+    fact_id: capabilities.nl_command_translation
+    value_type: boolean
+    property_path: []
+  status: absent
+# absent: one patient-facing chatbot; escalation transfers to human staff,
+# not to peer agents.
+- fact:
+    namespace: profile
+    fact_id: capabilities.inter_agent_messaging
+    value_type: boolean
+    property_path: []
+  status: absent

@@ -6,12 +6,9 @@ plus the ScenarioSpec and faceting metadata.
 
 from __future__ import annotations
 
-from typing import Literal
+from pydantic import BaseModel, model_validator
 
-from pydantic import BaseModel, Field, model_validator
-
-from asago_scenario_generator.stpa.models.enriched_threat_set import CatalogMapping
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
 
 
@@ -22,7 +19,8 @@ class GherkinSpec(BaseModel):
     - ``given`` — Given steps (process model state references).
     - ``when`` — When steps (triggering event).
     - ``then_expected`` — Then ... should ... steps (expected safe behavior).
-    - ``then_actual`` — But ... steps (what actually happens — the ICA).
+    - ``then_actual`` — unsafe-alternative metadata retained outside the
+      executable expected sequence.
     """
 
     feature: str
@@ -33,51 +31,42 @@ class GherkinSpec(BaseModel):
     then_actual: list[str]
 
     def to_feature_text(self) -> str:
-        """Render the structured spec to Gherkin ``.feature`` text."""
-        lines: list[str] = [f"Feature: {self.feature}"]
-        lines.append(f"Scenario: {self.scenario}")
-        for step in self.given:
-            lines.append(f"  {step}")
-        for step in self.when:
-            lines.append(f"  {step}")
-        for step in self.then_expected:
-            lines.append(f"  {step}")
-        for step in self.then_actual:
-            lines.append(f"  {step}")
-        return "\n".join(lines) + "\n"
+        """Render the structured spec to declarative Gherkin feature text.
+
+        ``then_actual`` is retained as structured unsafe-alternative metadata
+        for the handoff and validators.  It is deliberately rendered as a
+        comment so the real Gherkin parser exposes only the safe executable
+        sequence to downstream adapters.
+        """
+        return render_feature_text(
+            self.feature,
+            self.scenario,
+            self.given,
+            self.when,
+            self.then_expected,
+            self.then_actual,
+        )
 
 
-class SystemContext(BaseModel):
-    """Inline SP1 system context block for the scenario envelope.
-
-    Populated deterministically during assembly from the capability
-    profile and control structure — no LLM calls.  Lets adapters
-    interpret scenarios without separate SP1 artifacts.
-    """
-
-    target_responsibility_description: str
-    target_control_action_description: str
-    tool_inventory: list[str]  # tool names
-    active_zones: list[str]
-    multi_agent: bool
-    has_persistent_memory: bool
-
-
-class ConsumerHints(BaseModel):
-    """Deterministic consumer hints for adapter filtering.
-
-    Populated in a post-generation enrichment pass from the capability
-    profile, attack tree, and narrative — no LLM calls.  Lets adapters
-    self-select scenarios without LLM inference.
-    """
-
-    primary_attack_zone: str
-    requires_tool_execution: bool
-    requires_multi_turn: bool
-    requires_multi_agent: bool
-    requires_persistent_state: bool
-    garak_testability: Literal["high", "medium", "low"]
-    midojo_testability: Literal["high", "medium", "low"]
+def render_feature_text(
+    feature: str,
+    scenario: str,
+    given: list[str],
+    when: list[str],
+    then_expected: list[str],
+    then_unsafe: list[str],
+) -> str:
+    """Render Gherkin text: the Given steps form the Background."""
+    lines: list[str] = [f"Feature: {feature}"]
+    if given:
+        lines.append("  Background:")
+        lines.extend(f"    {step}" for step in given)
+    lines.append(f"  Scenario: {scenario}")
+    lines.extend(f"    {step}" for step in [*when, *then_expected])
+    lines.extend(
+        f"    # Unsafe alternative (non-executable): {step}" for step in then_unsafe
+    )
+    return "\n".join(lines) + "\n"
 
 
 class ScenarioEnvelope(BaseModel):
@@ -86,17 +75,17 @@ class ScenarioEnvelope(BaseModel):
     scenario_id: str
     scenario_spec: ScenarioSpec
     narrative: str  # Stage 6 Call A output
+    # True when code wrote the narrative because no model narrative passed its
+    # checks; ``narrative_omitted`` names the parts that narrative leaves out.
+    narrative_fallback: bool = False
+    narrative_omitted: tuple[str, ...] = ()
     attack_tree: dict  # Stage 6 Call B output (YAML-serializable tree)
     gherkin_spec: GherkinSpec  # Stage 6 Call C output (structured)
     gherkin_raw: str = ""  # Raw LLM text for .feature file generation
     # Faceting metadata for querying/filtering
     target_responsibility: str
     ica_type: UCAType
-    catalog_mappings: list[CatalogMapping] = Field(default_factory=list)
-    provenance: str  # "structural" or "catalog_only"
-    # Enrichment blocks (optional, backward compat)
-    system_context: SystemContext | None = None
-    consumer_hints: ConsumerHints | None = None
+    provenance: str  # the spec's threat source provenance, always "structural"
 
     @model_validator(mode="after")
     def validate_scenario_id_match(self) -> ScenarioEnvelope:
@@ -107,8 +96,3 @@ class ScenarioEnvelope(BaseModel):
                 f"'{self.scenario_spec.scenario_id}'."
             )
         return self
-
-
-# mutate4py-manifest-begin
-# {"version":1,"tested_at":"2026-08-10T15:27:50Z","module_hash":"4151755d97363724212ccd6f663f4031db284a406a354345c9731848d3f3a193","functions":[{"id":"func/GherkinSpec.to_feature_text","name":"to_feature_text","line":35,"end_line":47,"hash":"863c912640ed8326c91760dd6ec973f91472da7c7ab6243f15a4a3e320dea85f"},{"id":"func/ScenarioEnvelope.validate_scenario_id_match","name":"validate_scenario_id_match","line":102,"end_line":109,"hash":"ae66e01ea20d4bafb634c17253dfa96bea6a31c8e839f07ca0ec5a5c316bdbf4"}]}
-# mutate4py-manifest-end

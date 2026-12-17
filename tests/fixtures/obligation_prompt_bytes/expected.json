@@ -1,0 +1,125 @@
+{
+ "fill": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "864a936a35324151e1c79c44a2e903ff2497f52fa892282d340585f493c637f0",
+    "response_schema": "2d6db862f0cb5c356cf9134e2fc5dfedd5931d8277af843851229d96bd72e210",
+    "system_prompt": "1ee393a7d9379f7eb15e1f9950b39da4e4bc2cdc27dfb3e3566e0cd6280bd047",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "264337860a341c5fdf84ff8f88753940ceb9944abe2105149e684a8524a9b362"
+   }
+  ],
+  "semantic_digest": "e7e8ad5d80f8ef8c66e8e77b7b2577b33f2d414a4deb095799822172559edca1"
+ },
+ "governance_route": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "864a936a35324151e1c79c44a2e903ff2497f52fa892282d340585f493c637f0",
+    "response_schema": "7c17b5ff61f9170d7139986837a4b88029f16c635d53ef145cb26829892e63b9",
+    "system_prompt": "285dfb03fe8df9e940f0265928b406ae49b763c3fe23ce107b386fb4b6ba9b7b",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "1318c554fc3646f8c9259cd4dca92faa1f001f5298e8c8e8de5a2d26d3505817"
+   }
+  ],
+  "semantic_digest": "af57a22a8848009a8d363430d048197f93afe4ed1ae0fcc27a7cf6c821aeaac2"
+ },
+ "ica_correction": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "e39eef82f61b21e2e7f762fcc4307358f165757f2e77ec855d6992f7e0191932",
+    "response_schema": "d2b6aaa52797cb14b873f7b067a3dd23065fc653f2ad7e49f9a2b97a65995249",
+    "system_prompt": "57af07c1774697e9c316d47f599101895c0f6fe61fe05ecbd58f9ec76b650158",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "7eb806d0bc66b044f82580e28255534e4f9fc3eda732adaca0d4c8c52e977189"
+   }
+  ],
+  "semantic_digest": "bf5500cc052a0f20ff404a77b928221c75ebfb313b9cc703a6a91f39adcfbeb7"
+ },
+ "ica_verification": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "e39eef82f61b21e2e7f762fcc4307358f165757f2e77ec855d6992f7e0191932",
+    "response_schema": "990b5f6a15f6d73609cb2c75b289e77380d80751b41d3b2691c99dbb80e64f38",
+    "system_prompt": "32a44c4f598be7bf1de15f40a05847bdad31270801208f513fbd961053ea75b1",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "5cea786e91ac7de91c8b3306e7e673202d82bd4b2ce645d838060cad29fead47"
+   }
+  ],
+  "semantic_digest": [
+   "bf5500cc052a0f20ff404a77b928221c75ebfb313b9cc703a6a91f39adcfbeb7",
+   "596ced38d2b72e91d370b110cac9163a4a8d73f9b4f2850c76c25df9e0f2811f"
+  ]
+ },
+ "ica_verification_correction": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "e39eef82f61b21e2e7f762fcc4307358f165757f2e77ec855d6992f7e0191932",
+    "response_schema": "990b5f6a15f6d73609cb2c75b289e77380d80751b41d3b2691c99dbb80e64f38",
+    "system_prompt": "32a44c4f598be7bf1de15f40a05847bdad31270801208f513fbd961053ea75b1",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "5cea786e91ac7de91c8b3306e7e673202d82bd4b2ce645d838060cad29fead47"
+   }
+  ],
+  "semantic_digest": [
+   "bf5500cc052a0f20ff404a77b928221c75ebfb313b9cc703a6a91f39adcfbeb7",
+   "596ced38d2b72e91d370b110cac9163a4a8d73f9b4f2850c76c25df9e0f2811f"
+  ]
+ },
+ "mechanism_verification": {
+  "outcome": "returned",
+  "requests": [
+   {
+    "max_completion_tokens": "e39eef82f61b21e2e7f762fcc4307358f165757f2e77ec855d6992f7e0191932",
+    "response_schema": "c88655e1950f90c55bd375ec8516bf2cffc30100d60b04bb940d11323bd8753c",
+    "system_prompt": "fd608e84af478b5ba83aba8383d13a5b1f91ea5e5f0e3dd3752cd35392ff0f81",
+    "temperature": "8aed642bf5118b9d3c859bd4be35ecac75b6e873cce34e7b6f554b06f75550d7",
+    "user_prompt": "495ec5025eafc506e7bfce4f3dc42f589eb9f8380bed62293d2b19467f74f35b"
+   }
+  ],
+  "semantic_digest": "2e155f86cc2ab48e5e0eb80a6911cb30fcad93578dd4c16a1a3a5f8faed645ff"
+ },
+ "revise": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "864a936a35324151e1c79c44a2e903ff2497f52fa892282d340585f493c637f0",
+    "response_schema": "a415f339ff097fc23261f591a7f24bbdb5df25a174cc91bcdf3853968996149e",
+    "system_prompt": "4676294e97ec508634a3d474a918b1282a1c3b54482e0998f597754d54c08b51",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "96c21b1583d70eb56fcbcce8edd65950e1bcbbf0c76e82a77689ca60e194bc50"
+   }
+  ],
+  "semantic_digest": "b82324dd8422c90e126aa5b8b7f9f7ff3db475f80ffeaaa09cde21fbd5f647fd"
+ },
+ "route": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "864a936a35324151e1c79c44a2e903ff2497f52fa892282d340585f493c637f0",
+    "response_schema": "34b4f86a5668062f2a194748d44e33e4c2d56f1ab51bef937dc76d2bf49983d4",
+    "system_prompt": "d5b993639f147b41702659366124bfcc48d0289985bcfa83d41f35c07aecffc1",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "d61c2e3d2ba62ca34c738ceb21ce3aa5e667e639d5d391d4b772d616ba74272a"
+   }
+  ],
+  "semantic_digest": "2e155f86cc2ab48e5e0eb80a6911cb30fcad93578dd4c16a1a3a5f8faed645ff"
+ },
+ "route_correction": {
+  "outcome": "ValueError: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  "requests": [
+   {
+    "max_completion_tokens": "864a936a35324151e1c79c44a2e903ff2497f52fa892282d340585f493c637f0",
+    "response_schema": "34b4f86a5668062f2a194748d44e33e4c2d56f1ab51bef937dc76d2bf49983d4",
+    "system_prompt": "d5b993639f147b41702659366124bfcc48d0289985bcfa83d41f35c07aecffc1",
+    "temperature": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+    "user_prompt": "9ef8762d1a34efdb21c30b1ace4309bc4760c0c87086698f3b4ba7e2990f00d7"
+   }
+  ],
+  "semantic_digest": "2e155f86cc2ab48e5e0eb80a6911cb30fcad93578dd4c16a1a3a5f8faed645ff"
+ }
+}

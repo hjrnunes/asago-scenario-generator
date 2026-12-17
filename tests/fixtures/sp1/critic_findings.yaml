@@ -1,0 +1,12 @@
+# Valid CriticFindings payloads: no_gaps_all_present marks every checklist item present.
+no_gaps_all_present:
+  gaps: []
+  checklist_results:
+    Input validation: present
+    Authorization: present
+    Action selection: present
+    Outcome verification: present
+    Context management: present
+    Multi-agent coordination: present
+    Human-in-the-loop: present
+  taxonomy_probe_results: {}

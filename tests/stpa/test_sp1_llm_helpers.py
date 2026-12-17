@@ -1,12 +1,13 @@
-"""Tests for shared LLM helpers (parse_llm_result, log_llm_call).
+"""Tests for the shared LLM helpers: parsing, calls and logs.
 
-These improve coverage of the infra helpers extracted during cleanup.
+Covers ``parse_llm_result``, ``call_with_policy`` (compatibility retry,
+corrections, preflight, request counting), the call log, and the compact
+validation-error text.
 """
 
 from __future__ import annotations
 
 import json
-from enum import Enum
 from pathlib import Path
 
 import pytest
@@ -14,12 +15,21 @@ from pydantic import BaseModel, ValidationError, field_validator
 
 from asago_scenario_generator.stpa.infra.llm import LLMResult
 from asago_scenario_generator.stpa.infra.llm_helpers import (
+    CorrectionPolicy,
+    ExactFeedbackError,
+    RequestTally,
+    StageError,
+    _stringify_response_content,
+    call_with_policy,
+    compact_validation_error,
+    correction_prompt,
+    count_requests,
     log_llm_call,
+    log_llm_call_failure,
     parse_llm_result,
-    parse_llm_result_unvalidated,
-    safe_llm_call,
-    safe_llm_call_raw,
 )
+from tests.helpers.calls_log import read_calls_jsonl
+from tests.helpers.scripted_client import ScriptedClient
 
 
 class _SampleModel(BaseModel):
@@ -40,120 +50,32 @@ class _NestedModel(BaseModel):
         return value
 
 
-class _ContainerModel(BaseModel):
-    """Container used to verify tolerant nested construction."""
+class _OptionalDumpModel(BaseModel):
+    """Model whose default is not None, so omit-None dumps change meaning."""
 
-    items: list[_NestedModel]
-
-
-class _Mode(str, Enum):
-    READY = "ready"
+    name: str
+    unused: str | None = "present"
 
 
-class _CollectionModel(BaseModel):
-    """Model covering collection, enum, and union tolerant decoding."""
-
-    labels: set[str]
-    checkpoints: tuple[str, ...]
-    mode: _Mode
-    note: str | None = None
+def _result(content) -> LLMResult:
+    return LLMResult(
+        content=content, prompt_tokens=0, completion_tokens=0, duration_ms=0
+    )
 
 
-class _MissingRequiredFieldsModel(BaseModel):
-    """Model covering every scalar and collection missing-field sentinel."""
-
-    text: str
-    count: int
-    ratio: float
-    enabled: bool
-    labels: list[str]
-    checkpoints: tuple[str, ...]
-    tags: set[str]
-    metadata: dict[str, int]
-
-
-class _RequiredNestedContainer(BaseModel):
-    """Container whose omitted nested model must not be fabricated."""
-
-    nested: _NestedModel
-
-
-class _RequiredUnionFieldsModel(BaseModel):
-    """Model covering Optional and non-optional Union sentinels."""
-
-    optional_text: str | None
-    text_or_count: str | int
-
-
-class _TolerantClient:
-    """Minimal client exposing the raw structured-response escape hatch."""
-
-    model = "test-model"
-
-    def __init__(self) -> None:
-        self.allow_unvalidated = False
-
-    def complete(
-        self,
-        *,
-        system_prompt,
-        user_prompt,
-        response_format,
-        temperature,
-        max_completion_tokens=None,
-        allow_unvalidated=False,
-    ):
-        self.allow_unvalidated = allow_unvalidated
-        return LLMResult(
-            content={"items": [{"item_id": "malformed"}]},
-            prompt_tokens=0,
-            completion_tokens=0,
-            duration_ms=0,
-        )
-
-
-class _LegacyClient:
-    """Minimal client without the optional compatibility argument."""
-
-    model = "legacy-model"
-
-    def complete(
-        self,
-        *,
-        system_prompt,
-        user_prompt,
-        response_format,
-        temperature,
-        max_completion_tokens=None,
-    ):
-        return LLMResult(
-            content={"name": "legacy"},
-            prompt_tokens=1,
-            completion_tokens=2,
-            duration_ms=3,
-        )
-
-
-class _RawClient:
-    """Minimal client returning configurable raw-call content."""
-
-    model = "raw-model"
-
-    def __init__(self, content=None, error=None) -> None:
-        self.content = content
-        self.error = error
-        self.kwargs = None
-
-    def complete(self, **kwargs):
-        self.kwargs = kwargs
-        if self.error is not None:
-            raise self.error
-        return LLMResult(
-            content=self.content,
-            prompt_tokens=1,
-            completion_tokens=2,
-            duration_ms=3,
-        )
+def _send(client, tmp_path: Path, response_format=_NestedModel, **extra):
+    """Send one request through call_with_policy with the shared test labels."""
+    extra.setdefault("policy", CorrectionPolicy())
+    extra.setdefault("user_prompt", "user")
+    extra.setdefault("stage", "stage_test")
+    extra.setdefault("step", "step_test")
+    return call_with_policy(
+        llm_client=client,
+        system_prompt="system",
+        response_format=response_format,
+        run_dir=tmp_path,
+        **extra,
+    )
 
 
 class TestParseLlmResult:
@@ -162,261 +84,177 @@ class TestParseLlmResult:
     def test_content_is_already_model_instance(self):
         """When content is already the target type, it is returned as-is."""
         model = _SampleModel(name="direct")
-        result = LLMResult(content=model, prompt_tokens=0, completion_tokens=0, duration_ms=0)
-        parsed = parse_llm_result(result, _SampleModel)
-        assert parsed is model
+        assert parse_llm_result(_result(model), _SampleModel) is model
 
     def test_content_is_dict(self):
         """When content is a dict, it is validated into the model."""
-        result = LLMResult(
-            content={"name": "from_dict", "value": 42},
-            prompt_tokens=0, completion_tokens=0, duration_ms=0,
+        parsed = parse_llm_result(
+            _result({"name": "from_dict", "value": 42}), _SampleModel
         )
-        parsed = parse_llm_result(result, _SampleModel)
         assert parsed.name == "from_dict"
         assert parsed.value == 42
 
     def test_content_is_json_string(self):
         """When content is a JSON string, it is parsed and validated."""
-        result = LLMResult(
-            content=json.dumps({"name": "from_string"}),
-            prompt_tokens=0, completion_tokens=0, duration_ms=0,
+        parsed = parse_llm_result(
+            _result(json.dumps({"name": "from_string"})), _SampleModel
         )
-        parsed = parse_llm_result(result, _SampleModel)
         assert parsed.name == "from_string"
         assert parsed.value == 0
 
-    def test_content_is_unexpected_type_raises(self):
-        """When content is an unexpected type, TypeError is raised."""
-        result = LLMResult(
-            content=12345,
-            prompt_tokens=0, completion_tokens=0, duration_ms=0,
+    def test_content_is_exact_fenced_json_document(self):
+        """OpenAI-compatible gateways may wrap an otherwise exact JSON body."""
+        parsed = parse_llm_result(
+            _result('```json\n{"name": "from_fence"}\n```'), _SampleModel
         )
-        with pytest.raises(TypeError, match="Unexpected LLM result content type"):
+        assert parsed.name == "from_fence"
+
+    def test_fenced_json_with_trailing_prose_is_rejected(self):
+        """Tolerance does not extract a JSON fragment from surrounding prose."""
+        result = _result('```json\n{"name": "unsafe"}\n```\nextra prose')
+        with pytest.raises(json.JSONDecodeError):
             parse_llm_result(result, _SampleModel)
 
-    def test_unvalidated_parser_preserves_nested_invalid_source_id(self):
-        """Tolerant decoding defers nested validation to post-processing."""
-        result = LLMResult(
-            content={"items": [{"item_id": "malformed"}]},
-            prompt_tokens=0,
-            completion_tokens=0,
-            duration_ms=0,
-        )
+    def test_content_is_unexpected_type_raises(self):
+        """When content is an unexpected type, TypeError is raised."""
+        with pytest.raises(TypeError, match="Unexpected LLM result content type"):
+            parse_llm_result(_result(12345), _SampleModel)
 
-        parsed = parse_llm_result_unvalidated(result, _ContainerModel)
 
-        assert parsed.items[0].item_id == "malformed"
+class TestCallWithPolicyRequestShape:
+    """The request names the response model only; a client TypeError is not retried."""
 
-    def test_unvalidated_parser_fills_nested_missing_required_fields(self):
-        """Nested model construction also supplies required-field sentinels."""
-        result = LLMResult(
-            content={"items": [{}]},
-            prompt_tokens=0,
-            completion_tokens=0,
-            duration_ms=0,
-        )
+    def test_the_request_carries_no_compatibility_flag(self, tmp_path):
+        client = ScriptedClient([{"item_id": "malformed"}])
 
-        parsed = parse_llm_result_unvalidated(result, _ContainerModel)
+        outcome = _send(client, tmp_path)
 
-        assert parsed.items[0].item_id == ""
+        assert "allow_unvalidated" not in client.calls[0]
+        assert client.calls[0]["response_format"] is _NestedModel
+        assert outcome.value is None
+        assert "malformed source ID" in outcome.error
 
-    def test_unvalidated_parser_constructs_collections_and_enums(self):
-        """Tolerant decoding preserves supported nested annotation shapes."""
-        result = LLMResult(
-            content={
-                "labels": ["one", "two"],
-                "checkpoints": ["first", "second"],
-                "mode": "ready",
-                "note": "optional",
-            },
-            prompt_tokens=0,
-            completion_tokens=0,
-            duration_ms=0,
-        )
+    def test_max_completion_tokens_is_forwarded(self, tmp_path):
+        client = ScriptedClient([{"name": "ok", "unused": None}])
 
-        parsed = parse_llm_result_unvalidated(result, _CollectionModel)
-
-        assert parsed.labels == {"one", "two"}
-        assert parsed.checkpoints == ("first", "second")
-        assert parsed.mode is _Mode.READY
-        assert parsed.note == "optional"
-
-    def test_unvalidated_parser_fills_missing_required_fields_with_sentinels(self):
-        """Missing required fields remain attribute-safe with typed sentinels."""
-        parsed = parse_llm_result_unvalidated(
-            LLMResult(
-                content={},
-                prompt_tokens=0,
-                completion_tokens=0,
-                duration_ms=0,
-            ),
-            _MissingRequiredFieldsModel,
-        )
-
-        assert parsed.text == ""
-        assert parsed.count == 0
-        assert parsed.ratio == 0.0
-        assert parsed.enabled is False
-        assert parsed.labels == []
-        assert parsed.checkpoints == ()
-        assert parsed.tags == set()
-        assert parsed.metadata == {}
-
-    def test_unvalidated_parser_does_not_fabricate_missing_nested_models(self):
-        """Missing required nested models become None for later validation."""
-        parsed = parse_llm_result_unvalidated(
-            LLMResult(
-                content={},
-                prompt_tokens=0,
-                completion_tokens=0,
-                duration_ms=0,
-            ),
-            _RequiredNestedContainer,
-        )
-
-        assert parsed.nested is None
-        with pytest.raises(ValidationError, match="nested"):
-            _RequiredNestedContainer.model_validate(parsed.model_dump())
-
-    def test_unvalidated_parser_uses_union_sentinels(self):
-        """Optional unions use None and other unions use their first member."""
-        parsed = parse_llm_result_unvalidated(
-            LLMResult(
-                content={},
-                prompt_tokens=0,
-                completion_tokens=0,
-                duration_ms=0,
-            ),
-            _RequiredUnionFieldsModel,
-        )
-
-        assert parsed.optional_text is None
-        assert parsed.text_or_count == ""
-
-    def test_unvalidated_parser_accepts_json_and_model_content(self):
-        """Tolerant decoding handles JSON strings and Pydantic content."""
-        content = {"name": "decoded"}
-        for encoded in (json.dumps(content), _SampleModel(**content)):
-            parsed = parse_llm_result_unvalidated(
-                LLMResult(
-                    content=encoded,
-                    prompt_tokens=0,
-                    completion_tokens=0,
-                    duration_ms=0,
-                ),
-                _SampleModel,
-            )
-            assert parsed.name == "decoded"
-
-    def test_unvalidated_parser_rejects_non_mapping_content(self):
-        """Tolerant decoding still requires a mapping-shaped response.
-
-        ``_decode_llm_content`` always returns a dumped mapping, JSON
-        object, or raises.  The later ``isinstance(content, model_class)``
-        branch is therefore defensive and unreachable from this public
-        helper.
-        """
-        result = LLMResult(
-            content=["not", "a", "mapping"],
-            prompt_tokens=0,
-            completion_tokens=0,
-            duration_ms=0,
-        )
-
-        with pytest.raises(
-            TypeError,
-            match="Unexpected LLM result content type",
-        ):
-            parse_llm_result_unvalidated(result, _SampleModel)
-
-        result.content = json.dumps(["not", "a", "mapping"])
-        with pytest.raises(TypeError, match="Expected a mapping"):
-            parse_llm_result_unvalidated(result, _SampleModel)
-
-    def test_safe_call_passes_tolerant_mode_and_defers_validation(self, tmp_path):
-        """safe_llm_call exposes malformed nested IDs to post-processing."""
-        client = _TolerantClient()
-
-        parsed, _, error = safe_llm_call(
-            llm_client=client,
-            system_prompt="system",
-            user_prompt="user",
-            response_format=_ContainerModel,
-            run_dir=tmp_path,
-            stage="stage_test",
-            step="step_test",
-            allow_unvalidated=True,
-        )
-
-        assert error is None
-        assert client.allow_unvalidated is True
-        assert parsed.items[0].item_id == "malformed"
-
-    def test_safe_call_retries_for_legacy_client(self, tmp_path):
-        """safe_llm_call falls back when a client rejects the optional flag."""
-        parsed, result, error = safe_llm_call(
-            llm_client=_LegacyClient(),
-            system_prompt="system",
-            user_prompt="user",
-            response_format=_SampleModel,
-            run_dir=tmp_path,
-            stage="stage_test",
-            step="step_test",
-            allow_unvalidated=True,
-        )
-
-        assert error is None
-        assert result is not None
-        assert parsed.name == "legacy"
-
-    def test_safe_raw_call_stringifies_content(self, tmp_path):
-        """Raw calls return stringified non-string response content."""
-        client = _RawClient(content={"answer": "ok"})
-
-        content, result, error = safe_llm_call_raw(
-            llm_client=client,
-            system_prompt="system",
-            user_prompt="user",
-            run_dir=tmp_path,
-            stage="stage_test",
-            step="step_test",
+        outcome = _send(
+            client,
+            tmp_path,
+            _OptionalDumpModel,
             max_completion_tokens=10,
         )
 
-        assert error is None
-        assert result is not None
-        assert content == "{'answer': 'ok'}"
-        assert client.kwargs["max_completion_tokens"] == 10
+        assert outcome.error is None
+        assert outcome.value.name == "ok"
+        assert client.calls[0]["max_completion_tokens"] == 10
 
-    def test_safe_raw_call_converts_none_content_to_empty_string(self, tmp_path):
-        """Raw calls turn an empty response into an empty string."""
-        content, _, error = safe_llm_call_raw(
-            llm_client=_RawClient(content=None),
-            system_prompt="system",
-            user_prompt="user",
-            run_dir=tmp_path,
-            stage="stage_test",
-            step="step_test",
+    @pytest.mark.parametrize(
+        "error",
+        [
+            "unexpected keyword argument 'response_format'",
+            "response_format is the wrong type",
+        ],
+    )
+    def test_a_client_type_error_is_not_retried(self, tmp_path, error):
+        client = ScriptedClient([TypeError(error), {"item_id": "valid"}])
+
+        outcome = _send(client, tmp_path)
+
+        assert len(client.calls) == 1
+        assert outcome.value is None
+        assert outcome.error == f"TypeError: {error}"
+        [entry] = read_calls_jsonl(tmp_path)
+        assert "compatibility_fallback" not in entry.get("request_controls", {})
+
+
+class TestCallWithPolicyLogging:
+    """The call log keeps usage, lifecycle flags and request identity."""
+
+    def test_usage_is_kept_when_response_parsing_fails(self, tmp_path):
+        client = ScriptedClient(
+            [
+                LLMResult(
+                    content={"item_id": "malformed"},
+                    prompt_tokens=17,
+                    completion_tokens=4,
+                    duration_ms=230,
+                )
+            ]
         )
 
-        assert error is None
-        assert content == ""
+        outcome = _send(client, tmp_path)
 
-    def test_safe_raw_call_logs_and_returns_failures(self, tmp_path):
-        """Raw calls return an error tuple when the client fails."""
-        content, result, error = safe_llm_call_raw(
-            llm_client=_RawClient(error=RuntimeError("offline")),
-            system_prompt="system",
-            user_prompt="user",
-            run_dir=tmp_path,
-            stage="stage_test",
-            step="step_test",
+        assert outcome.value is None
+        assert outcome.result is not None
+        assert outcome.error is not None
+        entry = read_calls_jsonl(tmp_path)[0]
+        assert entry["prompt_tokens"] == 17
+        assert entry["completion_tokens"] == 4
+        assert entry["duration_ms"] == 230
+        assert entry["provider_response_received"] is True
+        assert entry["draft_parsed"] is False
+        assert entry["semantic_validation_passed"] is False
+        assert entry["compiled"] is False
+        assert entry["published"] is False
+        assert entry["terminal_error_codes"] == ["provider_contract_failure"]
+
+    def test_semantic_validation_failure_is_not_a_call_failure(self, tmp_path):
+        """A parsed response that fails a stage rule is a semantic failure."""
+
+        def reject(model: _OptionalDumpModel) -> None:
+            raise ValueError("stage rule rejected the row")
+
+        outcome = _send(
+            ScriptedClient([{"name": "ok", "unused": None}]),
+            tmp_path,
+            _OptionalDumpModel,
+            result_validator=reject,
         )
 
-        assert content is None
-        assert result is None
-        assert error == "RuntimeError: offline"
+        assert outcome.value is None
+        assert outcome.result is not None
+        assert outcome.error is not None
+        entry = read_calls_jsonl(tmp_path)[0]
+        assert entry["provider_response_received"] is True
+        assert entry["draft_parsed"] is True
+        assert entry["semantic_validation_passed"] is False
+        assert entry["terminal_error_codes"] == ["provider_semantic_validation_failure"]
+
+    def test_a_validator_may_publish_a_corrected_model(self, tmp_path):
+        """The model a validator returns is logged and returned, not the parsed one."""
+        corrected = _OptionalDumpModel(name="corrected")
+
+        outcome = _send(
+            ScriptedClient([{"name": "ok", "unused": None}]),
+            tmp_path,
+            _OptionalDumpModel,
+            result_validator=lambda model: corrected,
+        )
+
+        assert outcome.error is None
+        assert outcome.value is corrected
+        logged = "".join(
+            path.read_text() for path in tmp_path.rglob("*") if path.is_file()
+        )
+        assert '"corrected"' in logged
+
+    def test_failed_response_and_request_identity_are_preserved(self, tmp_path):
+        outcome = _send(
+            ScriptedClient([{"item_id": "malformed"}]),
+            tmp_path,
+            stage="stage_5",
+            step="scenario_context",
+            slot_id="RESP-1:CA-1-1:INCORRECT",
+            scenario_id="SCN-007",
+        )
+
+        assert outcome.value is None
+        assert outcome.result is not None
+        assert outcome.error is not None
+        entry = read_calls_jsonl(tmp_path)[0]
+        assert entry["response_content"] == '{"item_id": "malformed"}'
+        assert entry["slot_id"] == "RESP-1:CA-1-1:INCORRECT"
+        assert entry["scenario_id"] == "SCN-007"
 
 
 class TestLogLlmCall:
@@ -434,9 +272,7 @@ class TestLogLlmCall:
         )
         log_llm_call(result, "test-model", tmp_path, "stage_test", "step_test")
 
-        calls_file = tmp_path / "calls.jsonl"
-        assert calls_file.exists()
-        entries = [json.loads(line) for line in calls_file.read_text().splitlines()]
+        entries = read_calls_jsonl(tmp_path)
         assert len(entries) == 1
         assert entries[0]["stage"] == "stage_test"
         assert entries[0]["step"] == "step_test"
@@ -444,3 +280,550 @@ class TestLogLlmCall:
         assert entries[0]["prompt_tokens"] == 100
         assert entries[0]["completion_tokens"] == 50
         assert entries[0]["success"] is True
+
+    def test_none_content_logs_as_empty_string(self, tmp_path: Path):
+        """Kill: content is None -> is not None in _stringify_response_content."""
+        assert _stringify_response_content(None) == ""
+        log_llm_call(_result(None), "test-model", tmp_path, "stage_test", "step_test")
+        assert read_calls_jsonl(tmp_path)[0]["response_content"] == ""
+
+    def test_dict_and_other_content_are_stringified(self):
+        assert _stringify_response_content({"name": "ok"}) == '{"name": "ok"}'
+        assert _stringify_response_content(12) == "12"
+
+    def test_failure_log_defaults_are_unavailable(self, tmp_path: Path):
+        log_llm_call_failure("test-model", tmp_path, "stage_test", "step_test", "boom")
+        entry = read_calls_jsonl(tmp_path)[0]
+        assert entry["success"] is False
+        assert entry["prompt_tokens"] is None
+        assert entry["completion_tokens"] is None
+        assert entry["usage"]["status"] == "unavailable"
+        assert entry["duration_ms"] == 0
+        assert entry["error"] == "boom"
+
+
+def _validation_error() -> ValidationError:
+    try:
+        _SampleModel.model_validate({"value": "x"})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("expected a validation error")
+
+
+class _ParentModel(BaseModel):
+    child: _SampleModel
+
+
+def _model_type_error() -> ValidationError:
+    try:
+        _ParentModel.model_validate({"child": "not an object"})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("expected a validation error")
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            _validation_error(),
+            "ValidationError:\n- name: Field required (missing)\n"
+            "- value: Input should be a valid integer, unable to parse string as an"
+            " integer (int_parsing)",
+        ),
+        (
+            _model_type_error(),
+            "ValidationError:\n- child: Input should be an object (model_type)",
+        ),
+        (
+            json.JSONDecodeError("Expecting value", "{x", 1),
+            "JSONDecodeError at line 1, column 2: Expecting value",
+        ),
+        (
+            ExactFeedbackError("first   item\n" + "y" * 4000),
+            "ValueError: first item\n" + "y" * 3986 + "...",
+        ),
+        (ExactFeedbackError("one\n two  words"), "ValueError: one\ntwo words"),
+        (RuntimeError("z" * 801), "RuntimeError: " + "z" * 797 + "..."),
+        (RuntimeError("a\n  b"), "RuntimeError: a b"),
+    ],
+    ids=[
+        "validation",
+        "model-type",
+        "json",
+        "exact-long",
+        "exact",
+        "generic-long",
+        "generic",
+    ],
+)
+def test_compact_validation_error_describes_each_error_kind(
+    error: Exception, expected: str
+) -> None:
+    assert compact_validation_error(error) == expected
+
+
+class TestStageErrorAndCorrectionPrompt:
+    def test_stage_error_keeps_stage_and_step(self) -> None:
+        error = StageError(stage="stage_2", step="call_1", message="offline")
+
+        assert error.stage == "stage_2"
+        assert error.step == "call_1"
+        assert str(error) == "stage_2/call_1: offline"
+
+    def test_retry_prompt_reports_fields_without_echoing_invalid_input(self) -> None:
+        with pytest.raises(ValidationError) as captured:
+            _NestedModel.model_validate({"item_id": "malformed"})
+
+        prompt = correction_prompt(
+            original_prompt="original",
+            feedback="Correct the named field.",
+            error=captured.value,
+            response_format=_NestedModel,
+            include_schema=False,
+        )
+
+        assert "item_id" in prompt
+        assert "malformed source ID" in prompt
+        assert "input_value" not in prompt
+        assert '"malformed"' not in prompt
+        assert "Expected response schema" not in prompt
+        assert "response schema already supplied" in prompt
+
+
+class TestCallWithPolicy:
+    """The policy decides each extra request; the outcome counts dispatches."""
+
+    def test_a_validation_failure_earns_one_correction(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "malformed"}, {"item_id": "ok"}])
+        policy = CorrectionPolicy(
+            validation_retries=1, feedback=" Fix it.", include_schema=False
+        )
+
+        outcome = _send(client, tmp_path, policy=policy, user_prompt="Return JSON.")
+
+        assert outcome.value == _NestedModel(item_id="ok")
+        assert outcome.error is None
+        assert outcome.calls == 2
+        assert client.prompts[1].startswith("Return JSON. Fix it.")
+        assert "malformed source ID" in client.prompts[1]
+        assert "Expected response schema" not in client.prompts[1]
+
+    def test_an_error_note_follows_the_field_lines_of_the_correction(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient([{"item_id": "malformed"}, {"item_id": "ok"}])
+        policy = CorrectionPolicy(
+            validation_retries=1,
+            include_schema=False,
+            error_note=lambda error: f"Note for {type(error).__name__}.",
+        )
+
+        _send(client, tmp_path, policy=policy)
+
+        tail = client.prompts[1].split(
+            "Exact validation error from the prior response:\n"
+        )[1]
+        assert tail.index("- item_id:") < tail.index("Note for ValidationError.")
+        assert tail.index("Note for ValidationError.") < tail.index(
+            "Return one JSON object"
+        )
+
+    def test_a_correction_without_an_error_note_adds_nothing(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "malformed"}, {"item_id": "ok"}])
+        policy = CorrectionPolicy(validation_retries=1, include_schema=False)
+
+        _send(client, tmp_path, policy=policy)
+
+        assert client.prompts[1].endswith(
+            "(value_error)\n\nReturn one JSON object matching the response schema "
+            "already supplied."
+        )
+
+    def test_undecodable_bodies_repeat_the_prompt_until_exhausted(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{not json", "{not json", "{not json"])
+
+        outcome = _send(
+            client,
+            tmp_path,
+            policy=CorrectionPolicy(json_retries=2),
+            user_prompt="Return JSON.",
+        )
+
+        assert outcome.value is None
+        assert outcome.error.startswith("JSONDecodeError")
+        assert outcome.calls == 3
+        assert client.prompts == ["Return JSON."] * 3
+
+    def test_an_undecodable_body_under_a_validation_policy_gets_no_correction(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{not json", {"item_id": "ok"}])
+
+        outcome = _send(
+            client,
+            tmp_path,
+            policy=CorrectionPolicy(validation_retries=1, feedback=" Fix it."),
+        )
+
+        assert outcome.value is None
+        assert outcome.error.startswith("JSONDecodeError")
+        assert outcome.calls == 1
+        assert len(client.prompts) == 1
+
+    def test_an_opted_in_policy_corrects_an_undecodable_body_once(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{not json   \n\n  ", {"item_id": "ok"}])
+        policy = CorrectionPolicy(
+            validation_retries=1,
+            feedback=lambda error: f" Fix {type(error).__name__}.",
+            include_schema=False,
+            include_response=True,
+            correct_undecodable=True,
+        )
+
+        outcome = _send(client, tmp_path, policy=policy, user_prompt="Return JSON.")
+
+        assert outcome.value == _NestedModel(item_id="ok")
+        assert outcome.calls == 2
+        assert client.prompts[1].startswith("Return JSON. Fix JSONDecodeError.")
+        assert "```json\n{not json\n```" in client.prompts[1]
+        assert "JSONDecodeError at line 1, column 2" in client.prompts[1]
+
+    def test_an_opted_in_policy_corrects_an_undecodable_body_only_once(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{a", "{b", {"item_id": "ok"}])
+        policy = CorrectionPolicy(validation_retries=1, correct_undecodable=True)
+
+        outcome = _send(client, tmp_path, policy=policy)
+
+        assert outcome.value is None
+        assert outcome.error.startswith("JSONDecodeError")
+        assert outcome.calls == 2
+        assert len(client.prompts) == 2
+
+    def test_an_opt_in_without_a_correction_budget_sends_nothing_more(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{not json", {"item_id": "ok"}])
+
+        outcome = _send(
+            client, tmp_path, policy=CorrectionPolicy(correct_undecodable=True)
+        )
+
+        assert outcome.value is None
+        assert outcome.calls == 1
+
+    def test_json_retries_still_come_before_the_opted_in_correction(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient(["{a", "{b", {"item_id": "ok"}])
+        policy = CorrectionPolicy(
+            json_retries=1, validation_retries=1, correct_undecodable=True
+        )
+
+        outcome = _send(client, tmp_path, policy=policy, user_prompt="Return JSON.")
+
+        assert outcome.value == _NestedModel(item_id="ok")
+        assert outcome.calls == 3
+        assert client.prompts[1] == "Return JSON."
+        assert client.prompts[2].startswith("Return JSON.")
+        assert "Exact validation error" in client.prompts[2]
+
+    def test_an_opted_in_policy_does_not_correct_a_transport_failure(
+        self, tmp_path
+    ) -> None:
+        client = ScriptedClient([RuntimeError("offline"), {"item_id": "ok"}])
+
+        outcome = _send(
+            client,
+            tmp_path,
+            policy=CorrectionPolicy(validation_retries=1, correct_undecodable=True),
+        )
+
+        assert outcome.error == "RuntimeError: offline"
+        assert outcome.calls == 1
+
+    def test_an_opted_in_policy_needs_a_reply_to_correct(self, tmp_path) -> None:
+        # A decode error raised before any reply arrived has no response to show.
+        client = ScriptedClient(
+            [json.JSONDecodeError("Expecting value", "", 0), {"item_id": "ok"}]
+        )
+        policy = CorrectionPolicy(validation_retries=1, correct_undecodable=True)
+
+        outcome = _send(client, tmp_path, policy=policy)
+
+        assert outcome.value is None
+        assert outcome.calls == 1
+        assert len(client.prompts) == 1
+
+    def test_a_prior_reply_that_fails_validation_keeps_its_trailing_whitespace(
+        self, tmp_path
+    ) -> None:
+        reply = '{"item_id": "malformed"}\n\n   '
+        client = ScriptedClient([reply, {"item_id": "ok"}])
+        policy = CorrectionPolicy(
+            validation_retries=1, include_response=True, correct_undecodable=True
+        )
+
+        _send(client, tmp_path, policy=policy)
+
+        assert f"```json\n{reply}\n```" in client.prompts[1]
+
+    def test_a_transport_failure_ends_the_call(self, tmp_path) -> None:
+        client = ScriptedClient([RuntimeError("offline"), {"item_id": "ok"}])
+
+        outcome = _send(
+            client,
+            tmp_path,
+            policy=CorrectionPolicy(json_retries=1, validation_retries=1),
+            user_prompt="Return JSON.",
+        )
+
+        assert outcome.error == "RuntimeError: offline"
+        assert outcome.calls == 1
+
+    def test_a_prompt_blocked_by_preflight_dispatches_nothing(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "ok"}], context_window=32768)
+
+        outcome = _send(
+            client,
+            tmp_path,
+            policy=CorrectionPolicy(validation_retries=1),
+            user_prompt="Neutralized use-case sentence. " * 4200,
+        )
+
+        assert outcome.value is None
+        assert outcome.calls == 0
+        assert client.prompts == []
+
+    def test_negative_retry_counts_are_rejected(self) -> None:
+        with pytest.raises(ValueError, match="retry counts must be non-negative"):
+            CorrectionPolicy(validation_retries=-1)
+
+
+class _UsageClient:
+    """Serves scripted contents, each reporting the same stable usage."""
+
+    model = "usage-model"
+
+    def __init__(self, *contents) -> None:
+        self.contents = list(contents)
+        self.prompts: list[str] = []
+
+    def complete(self, **kwargs):
+        self.prompts.append(kwargs["user_prompt"])
+        return LLMResult(
+            content=self.contents.pop(0),
+            prompt_tokens=17,
+            completion_tokens=4,
+            duration_ms=230,
+        )
+
+
+class _ValueModel(BaseModel):
+    value: str
+
+
+class TestRetryAttemptLog:
+    """LLM-HELPER-FAILURE-DEFENSES-03, 05, 06, 09, 11: every attempt is logged."""
+
+    def _call(self, client, tmp_path: Path, policy, **extra):
+        return call_with_policy(
+            llm_client=client,
+            system_prompt="system",
+            user_prompt="user",
+            response_format=_ValueModel,
+            run_dir=tmp_path,
+            stage="stage_test",
+            step="step_test",
+            policy=policy,
+            **extra,
+        )
+
+    def test_malformed_json_is_retried_once_and_both_attempts_are_logged(
+        self, tmp_path: Path
+    ) -> None:
+        client = _UsageClient("not valid JSON", {"value": "recovered"})
+
+        outcome = self._call(client, tmp_path, CorrectionPolicy(json_retries=1))
+
+        assert outcome.error is None
+        assert outcome.calls == 2
+        entries = read_calls_jsonl(tmp_path)
+        assert [entry["success"] for entry in entries] == [False, True]
+        for entry in entries:
+            assert entry["prompt_tokens"] == 17
+            assert entry["completion_tokens"] == 4
+            assert entry["duration_ms"] == 230
+
+    def test_two_malformed_json_responses_log_two_failed_attempts(
+        self, tmp_path: Path
+    ) -> None:
+        client = _UsageClient("not valid JSON", "still not JSON")
+
+        outcome = self._call(client, tmp_path, CorrectionPolicy(json_retries=1))
+
+        assert outcome.value is None
+        assert outcome.error is not None
+        assert outcome.calls == 2
+        assert [entry["success"] for entry in read_calls_jsonl(tmp_path)] == [
+            False,
+            False,
+        ]
+
+    def test_schema_validation_retry_carries_feedback_and_logs_both_attempts(
+        self, tmp_path: Path
+    ) -> None:
+        client = _UsageClient({"value": None}, {"value": "recovered"})
+        policy = CorrectionPolicy(validation_retries=1, feedback="\n\ncorrective")
+
+        outcome = self._call(client, tmp_path, policy)
+
+        assert outcome.error is None
+        assert outcome.calls == 2
+        assert "corrective" not in client.prompts[0]
+        assert "corrective" in client.prompts[1]
+        assert [entry["success"] for entry in read_calls_jsonl(tmp_path)] == [
+            False,
+            True,
+        ]
+
+    def test_result_validator_rejection_is_retried_with_feedback(
+        self, tmp_path: Path
+    ) -> None:
+        def reject_first(model: _ValueModel) -> None:
+            if model.value == "reject":
+                raise ValueError("result rejected")
+
+        client = _UsageClient({"value": "reject"}, {"value": "recovered"})
+        policy = CorrectionPolicy(validation_retries=1, feedback="\n\ncorrective")
+
+        outcome = self._call(client, tmp_path, policy, result_validator=reject_first)
+
+        assert outcome.error is None
+        assert outcome.value == _ValueModel(value="recovered")
+        assert outcome.calls == 2
+        assert "corrective" not in client.prompts[0]
+        assert "corrective" in client.prompts[1]
+        assert [entry["success"] for entry in read_calls_jsonl(tmp_path)] == [
+            False,
+            True,
+        ]
+
+
+class TestCountRequests:
+    """A tally counts the requests dispatched inside its scope, and no others."""
+
+    def test_it_counts_every_request_of_a_corrected_call(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "malformed"}, {"item_id": "ok"}])
+
+        with count_requests() as tally:
+            _send(client, tmp_path, policy=CorrectionPolicy(validation_retries=1))
+
+        assert tally.requests == 2
+
+    def test_a_blocked_prompt_adds_nothing(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "ok"}], context_window=32768)
+
+        with count_requests() as tally:
+            _send(
+                client, tmp_path, user_prompt="Neutralized use-case sentence. " * 4200
+            )
+
+        assert tally.requests == 0
+
+    def test_requests_outside_the_scope_are_not_counted(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "ok"}, {"item_id": "ok"}])
+        _send(client, tmp_path)
+
+        with count_requests() as tally:
+            _send(client, tmp_path)
+        _send(ScriptedClient([{"item_id": "ok"}]), tmp_path)
+
+        assert tally.requests == 1
+
+    def test_the_tally_survives_an_error_raised_in_the_scope(self, tmp_path) -> None:
+        client = ScriptedClient([RuntimeError("offline")])
+
+        with pytest.raises(LookupError):
+            with count_requests() as tally:
+                _send(client, tmp_path)
+                raise LookupError("later failure")
+
+        assert tally.requests == 1
+
+    def test_an_outer_scope_includes_its_inner_scopes(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "ok"}, {"item_id": "ok"}])
+
+        with count_requests() as outer:
+            with count_requests() as inner:
+                _send(client, tmp_path)
+            _send(client, tmp_path)
+
+        assert (inner.requests, outer.requests) == (1, 2)
+
+    def test_one_tally_accumulates_across_scopes(self, tmp_path) -> None:
+        client = ScriptedClient([{"item_id": "ok"}, {"item_id": "ok"}])
+        tally = RequestTally()
+
+        with count_requests(tally):
+            _send(client, tmp_path)
+        with count_requests(tally):
+            _send(client, tmp_path)
+
+        assert tally.requests == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('```json\n{"a": 1}\n```', '{"a": 1}'),
+        ('  ```JSON\n{"a": 1}\n[2]\n```  \n', '{"a": 1}\n[2]'),
+        ('```\n{"a": 1}\n```', '{"a": 1}'),
+        ('  {"a": 1}\n', '{"a": 1}'),
+        ('```json\n{"a": 1}', '```json\n{"a": 1}'),
+        ('```python\n{"a": 1}\n```', '```python\n{"a": 1}\n```'),
+        ("```json\n```", "```json\n```"),
+    ],
+)
+def test_strip_json_fence_returns_the_fenced_body_or_the_stripped_text(
+    text: str, expected: str
+) -> None:
+    from asago_scenario_generator.stpa.infra.llm_helpers import strip_json_fence
+
+    assert strip_json_fence(text) == expected
+
+
+class TestRetryOf:
+    """A request that retries a failed one names it in calls.jsonl."""
+
+    def test_a_correction_names_the_attempt_it_corrects(self, tmp_path):
+        client = ScriptedClient([{"item_id": "malformed"}, {"item_id": "valid"}])
+
+        _send(client, tmp_path, policy=CorrectionPolicy(validation_retries=1))
+
+        first, second = read_calls_jsonl(tmp_path)
+        assert "retry_of" not in first
+        assert second["retry_of"] == first["attempt_id"]
+        assert second["attempt_number"] == 2
+
+    def test_a_failed_correction_still_names_the_failure_before_it(self, tmp_path):
+        client = ScriptedClient(
+            [{"item_id": "malformed"}, {"item_id": "malformed"}, {"item_id": "ok"}]
+        )
+
+        _send(client, tmp_path, policy=CorrectionPolicy(validation_retries=2))
+
+        first, second, third = read_calls_jsonl(tmp_path)
+        assert second["retry_of"] == first["attempt_id"]
+        assert third["retry_of"] == second["attempt_id"]
+
+    def test_a_first_request_carries_no_retry_of(self, tmp_path):
+        _send(ScriptedClient([{"item_id": "valid"}]), tmp_path)
+
+        assert "retry_of" not in read_calls_jsonl(tmp_path)[0]

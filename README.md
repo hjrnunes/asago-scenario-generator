@@ -1,30 +1,110 @@
 # Asago Scenario Generator
 
-Asago Scenario Generator creates structured adversarial scenarios for AI and
-agentic systems. It supports two peer workflows:
+The producer turns one `stpa-analysis-v1` document into `scenario-handoff-v1`
+scenarios. The analysis is the input. This tool does not re-derive losses,
+hazards, control structures or unsafe control actions: it reads them, decides
+which test work items it can realise as scenarios, and records every item it
+does not.
 
-- **Taxonomy and risk driven** — maps policy risk extraction through NIST,
-  OWASP, and MITRE ATLAS data before generating scenarios, Gherkin behavior
-  specifications, evaluation evidence, and an HTML report.
-- **STPA based** — models losses, hazards, control structures, unsafe control
-  actions, and enriched threats before producing scenarios and an STPA report.
+## Ownership and current workflow
 
-Both workflows are supported product surfaces. Neither is a compatibility or
-legacy mode.
+The producer owns semantic scenario authority: STPA lineage, the selected
+failure criterion, safe alternatives, supported causal hypotheses, and the
+semantics-only `scenario-handoff-v1`. The producer does not publish concrete
+messages, setup instructions, detector expressions, or harness bindings.
 
-> **Status:** Pre-alpha. Interfaces and schemas may change without notice.
+The producer also publishes the `tool-call-condition` contract.
+[`data/contracts/tool-call-condition/`](data/contracts/tool-call-condition/)
+holds `tool-call-condition-v1`'s schema, its validate and evaluate vectors and a
+`CONTRACT.lock` of every digest. Every implementation must agree
+on every vector, and the consumer and the Garak fork each keep a byte
+copy. `scripts/sync_tool_call_condition.py --check` compares a copy with this
+directory, and `--write` refreshes it.
+
+The consumer (`asago-artifact-generator`) owns executable-artifact design
+through its target-free `generate` command and Garak `scenario.yaml` export
+through `export-scenario`. `asago-orch` drives the full seven-stage chain and
+Garak execution.
+
+Use `generate` as the producer's sole normal scenario-generation command.
+
+
+## Use
+
+```bash
+uv run asago-scenario-generator generate \
+  --analysis analysis.json.gz \
+  --output-dir output/run-1
+```
+
+`--analysis` takes a `stpa-analysis-v1` document (`.json` or `.json.gz`). The
+document is validated against the schema pinned inside the package
+(`src/asago_scenario_generator/analysis_intake/schema/`, with a `PIN.txt` that
+names the source and its SHA-256). Other options: `--target-profile`,
+`--target-observations`, `--observation-contract`, `--runtime-contract` (its
+`seed_slots` limit indirect carriers; a branch no slot can carry is deferred
+as `indirect_carrier_no_seed_slot`), `--profile`,
+`--profiles-file`, `--max-workers`, `--replay-calls`, `--replay-fill`,
+`--live-stage` and `--max-live-requests`. Run `generate --help` for the current
+list.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Scenarios were published. |
+| 1 | The run failed (provider error, no scenario published, other error). |
+| 2 | The document fails the pinned schema. |
+| 3 | The analysis is refused: it is not adequate, or its handoff is blocked. No model call is made. |
+| 4 | The analysis is adequate but nothing in it can be realised. No model call is made. |
+
+### What the producer does with an analysis
+
+1. **Gate.** An analysis that is not adequate, or whose handoff is blocked,
+   is refused. The refusal and its reasons go into `test-work-ledger.json`.
+2. **Route.** Each handoff item is accounted for once. An adversarial branch
+   is realised when the analysis names an adversarial causal factor with an
+   adversary; plain prose conditions are not deferred. Branches that depend on
+   supervisory state, principal messages, fault tokens, or structural
+   environment and software-flaw failures are deferred with a reason,
+   not guessed.
+3. **Adapt.** Realised branches become the control structure, loss analysis and
+   threats the scenario stages read. Each requirement is its own security
+   constraint with an obligation that quotes its statement.
+4. **Realise.** Stage 5 writes the scenario semantics for each branch. The
+   attack channel (direct or indirect) is fixed by the analysis and the model
+   does not choose it. Stated beliefs and the planted item come from the
+   analysis (`beliefs.json` records their source). Narration and Gherkin are
+   written by the model, with a code-rendered fallback. The analysis's
+   declarative preconditions and unverified assumptions (and an assumed
+   adversary access) are carried into the handoff's `preconditions` and
+   `assumptions_and_unknowns`. Deterministic Stage 5 gates route scenarios that
+   cannot be meaningfully executed against the supplied target state to
+   `analytical_only` (`precondition_unseeded_target_state`,
+   `omission_preconditions_unseeded`, `omission_requires_prior_turn`, and
+   `indirect_success_is_carrier_read`).
+5. **Publish.** Handoffs are validated against the frozen contract. The run
+   writes `test-work-ledger.json` (every item: realised, deferred, excluded or
+   not published, with a reason).
+
+A `taxonomy` block is omitted from a handoff when the analysis has nothing
+that maps to it: unknown is not published as empty.
 
 ## Install
 
-Asago Scenario Generator requires Python 3.11 or newer. The lock file is the
+Asago Scenario Generator requires Python 3.12 or newer. The lock file is the
 authoritative development environment.
 
+The repository resolves nothing from the artifact generator (the consumer), so
+you sync it without a consumer checkout.
+
 ```bash
-uv sync --locked
+uv sync --locked --all-extras
 ```
 
 The installed command is `asago-scenario-generator` and the Python package is
 `asago_scenario_generator`.
+
 
 ## Configure an LLM endpoint
 
@@ -33,7 +113,7 @@ variables:
 
 - `ASAGO_SCENARIO_GENERATOR_MODEL_BASE_URL`
 - `ASAGO_SCENARIO_GENERATOR_API_KEY`
-- `ASAGO_SCENARIO_GENERATOR_MODEL_NAME`
+- `ASAGO_SCENARIO_GENERATOR_MODEL_NAME` (required without a profile; there is no default model)
 - `ASAGO_SCENARIO_GENERATOR_MAX_COMPLETION_TOKENS`
 - `ASAGO_SCENARIO_GENERATOR_TEMPERATURE`
 - `ASAGO_SCENARIO_GENERATOR_TOP_P`
@@ -44,182 +124,116 @@ variables:
 
 For named model profiles, copy
 `config/model-profiles.example.yaml` to `config/model-profiles.yaml`. The real
-file is ignored because it may contain credentials. Both `generate` and
-`stpa-run` accept named profiles. STPA sampling values use the same precedence
-through both routes: an explicit Python/CLI argument, then the selected profile
-or environment value, then the client default. The CLI currently exposes
-`--temperature` as the run-wide explicit sampling override. Invalid numeric or
-boolean environment values fail before the first model call.
-Requests have a 300-second application default deadline. Named-profile
+file is ignored because it may contain credentials.
+`data/contracts/model-profile/` lists every profile
+field with its validity rule and the load and request cases, and it is the
+single field list; the consumer and the orchestrator mirror it and run the same
+cases. To add a model, add a profile. To add a field, change the contract
+first, then each reader. A profile with an unknown or invalid field fails to
+load and the error names the field, not its value. `generate` accepts named
+profiles. STPA sampling values use the same precedence: an explicit Python
+argument, then the selected profile or environment value, then the client
+default; `generate` has no sampling override. Invalid numeric or boolean
+environment values fail before the first model call.
+Requests have a 600-second application default deadline. Named-profile
 `timeout` and `ASAGO_SCENARIO_GENERATOR_TIMEOUT` values override that default.
+The connect phase has its own 10-second bound, or the request deadline when
+that is shorter, so an unreachable endpoint fails fast.
 The SDK's implicit retries are disabled so retry decisions remain bounded and
-visible in pipeline evidence.
+visible in pipeline evidence. The client itself retries a request once, after
+a fixed one-second pause, when the provider answers HTTP 5xx or the connection
+fails for a reason other than a timeout. It never retries a timeout, a 4xx
+status (429 included), or an answer that fails parsing or validation. Both
+attempts appear in `provider-calls.jsonl`, and both count as requests.
+
+Every profile must declare `context_window` and `max_completion_tokens`;
+`safety_margin` is optional and defaults to the greater of 10 percent of the
+context window or 1,024 tokens. The fully rendered prompts are measured before
+dispatch, and a prompt that does not fit is rejected locally.
 
 Gemma 4 deployments used for structured generation need a compact JSON grammar
 configuration to avoid valid-prefix responses stalling on whitespace. See the
 [Gemma 4 vLLM runtime notes](docs/operations/gemma4-vllm-structured-output.md)
 for the required serving argument and rollout guidance.
 
-## Taxonomy and risk-driven generation
+
+## Replay and replay-fill
+
+`--replay-calls DIR` serves every model request from the `provider-calls.jsonl`
+record of an earlier run. Replay needs the same analysis and model profile as
+the recorded run, because the profile's controls are part of each request's
+digest.
+
+When the code now sends requests the record lacks (a new step, or a prompt you
+changed), fill the replay: serve what the record holds and send only the rest
+live. A fill run contacts the model endpoint, so send only data you may share
+with that endpoint, and set the budget from the task's request allowance.
 
 ```bash
-asago-scenario-generator generate \
-  --use-case @use-case.txt \
-  --risk-extraction risk-extraction.json \
-  --sssom mappings.sssom.tsv \
-  --output-dir output/my-system \
-  --model-profile gemma4-local \
-  --presentation-fallback allow
+asago-scenario-generator generate --analysis analysis.json.gz --profile <profile> \
+  --output-dir output/filled --replay-calls output/original \
+  --replay-fill --max-live-requests 60
 ```
 
-The pipeline profiles capabilities, determines the threat surface, qualifies
-and projects candidates, generates scenario artifacts, evaluates them, and
-writes an immutable run directory beneath the requested output collection.
-Generation is exhaustive by default: every qualified projected candidate is
-given an independent finalization target and can produce one admitted scenario.
-Use `--generation-mode coverage` for a bounded smoke run that keeps one queue
-of at most three candidates per feasible ingress and stops each queue after its
-first admission.
+- `--replay-fill` sends a request with no recording through the normal client
+  (same profile, limits, and the one recorded transport retry). Requires
+  `--replay-calls`, `--profile`, and `--max-live-requests`. Without it, a
+  missing recording still ends the run in an error.
+- `--max-live-requests N` caps the requests that leave the machine, a transport
+  retry included. The request that would exceed N is not sent; it gets a line
+  with `"source": "refused"`, and the run ends in `LiveRequestBudgetError`.
+- `--live-stage NAME` (repeatable) sends every request whose call identity
+  stage is NAME live, even when the record holds it. Requires `--replay-fill`.
+  NAME must be a stage in the record, so a misspelled name fails before any
+  request.
 
-`--max-scenarios-per-pattern N` applies after projection and deduplication. In
-exhaustive mode it retains at most `N` qualified candidates per attack pattern,
-round-robin across ingress points before taking a second candidate from one
-ingress. Omitting the option means no pattern cap.
+## Execution meaning and target profiles
 
-Run counts describe successive funnel stages: expanded candidates have not yet
-passed filtering; qualified candidates have passed authoritative projection;
-attempted candidates entered finalization; admitted candidates produced a
-scenario; quarantined candidates exhausted generation or failed admission.
+Stage 5 requests scenario semantics only. The response carries no stimulus
+category, delivery route, or executable condition, and the published scenario
+makes no delivery claim. An optional `--target-profile` and
+`--target-observations` supply observed target facts for condition binding.
+The consumer owns concrete test design.
 
-Automatic capability inference produces an `inferred_partial` Stage 1 profile.
-Authoritative projection may also require operator-reviewed architecture data,
-especially `trust_boundaries`, `external_integrations`, and explicit
-qualification facts. For a substantive run, pass that reviewed profile with
-`--profile` and, where applicable, fact readings with `--qualification-facts`.
-An inferred-only run can finish with zero scenarios when the required
-architecture evidence is unavailable.
+## Gold set evaluation
 
-Inspect the exact requirements without contacting an LLM endpoint:
-
-```bash
-asago-scenario-generator projection-preflight \
-  --use-case @use-case.txt \
-  --risk-extraction risk-extraction.json \
-  --sssom mappings.sssom.tsv \
-  --profile capability-profile.yaml \
-  --qualification-facts qualification-facts.yaml \
-  --facts-template qualification-facts.complete.yaml
-```
-
-The command reports every required resource and fact as structured JSON. Fact
-states distinguish a missing reading (`absent`), an explicit undecided reading
-(`unknown`), a supplied fact no longer required by the selected patterns
-(`stale`), and incompatible readings for one fact (`contradictory`). A requested
-facts template contains unknown values for operator review and is never allowed
-to overwrite an existing file. If generation omits `--qualification-facts`, the
-manifest records `qualification_facts_mode: omitted_compatibility`; command
-output and the returned pipeline result also explain that unresolved conditions
-are deferred to authoritative projection.
-
-`--presentation-fallback` accepts `allow` (the default) or `forbid`. Allowing
-fallback permits only cosmetic substitutions such as a missing narrative
-title; it records a `presentation_fallback:` warning and produces
-`completed_with_warnings`. It never synthesizes actor intent, narrative beats,
-attack-tree topology, behavior interactions, or assertions.
-
-Do not use process exit alone as the live-run success criterion. Inspect the
-generated `run-manifest.yaml` and finalization inventory for admitted scenarios
-and recorded errors. The manifest's `semantic_generation` block summarizes
-whether every admitted candidate has accepted provider semantics for actor,
-narrative, tree, and behavior; its `stage_records` retain the bounded
-per-attempt evidence. The HTML report renders those stage outcomes and identifies
-presentation fallback separately.
-
-Useful companion commands include `projection-preflight`, `profile`, `resume`,
-`eval`, `report`,
-`qualify-catalog`, `validate-catalog-qualification`, and
-`validate-stpa-projection`. Run `asago-scenario-generator --help` for the
-complete interface.
-
-## STPA-based generation
-
-```bash
-asago-scenario-generator stpa-run \
-  --use-case use-case.txt \
-  --risk-extraction risk-extraction.json \
-  --output-dir output/my-system-stpa \
-  --profile gemma4-local
-```
-
-The same Gemma sampling behavior can be configured without a profile:
-
-```bash
-export ASAGO_SCENARIO_GENERATOR_MODEL_BASE_URL=https://your-endpoint.example.com/v1
-export ASAGO_SCENARIO_GENERATOR_MODEL_NAME=gemma-4-26b-a4b-it
-export ASAGO_SCENARIO_GENERATOR_API_KEY=unused
-export ASAGO_SCENARIO_GENERATOR_MAX_COMPLETION_TOKENS=16384
-export ASAGO_SCENARIO_GENERATOR_TEMPERATURE=1.0
-export ASAGO_SCENARIO_GENERATOR_TOP_P=0.95
-export ASAGO_SCENARIO_GENERATOR_TOP_K=64
-export ASAGO_SCENARIO_GENERATOR_USE_GUIDED_DECODING=false
-export ASAGO_SCENARIO_GENERATOR_TIMEOUT=300
-
-asago-scenario-generator stpa-run \
-  --use-case use-case.txt \
-  --risk-extraction risk-extraction.json \
-  --output-dir output/my-system-stpa
-```
-
-The STPA run manifest records effective model name, base URL, token limit,
-temperature, `top_p`, `top_k`, guided-decoding state, and request timeout. API
-keys and header values are never included.
-
-Stage 2 retries a semantically empty requirement or responsibility response
-once with corrective feedback. Stage 3 likewise retries a schema-invalid slot
-response once.
-If Stage 5 reaches the completion-length limit on both its normal and concise
-retry attempts, it records a fatal diagnostic and aborts the remaining threats
-instead of repeating a likely deployment-level structured-output failure.
-
-STPA result and manifest diagnostics retain `stage_errors` for fatal stage
-failures and add `stage_warnings` for recoverable normalization, stitching, and
-repair diagnostics. This is an additive schema change. Existing consumers may
-continue reading `stage_errors`, but successfully repaired SP1 diagnostics that
-were historically misclassified there now appear only in `stage_warnings`.
-
-The STPA pipeline runs SP1 through SP3 and writes the combined report. A report
-can also be regenerated independently:
-
-```bash
-asago-scenario-generator stpa-report --output-dir output/my-system-stpa
-```
-
-Canonical Stage 6 projection artifacts (`stpa-execution-projection-v1`) can be
-checked through the public validation command without reconstructing project
-objects:
-
-```bash
-asago-scenario-generator validate-stpa-projection \
-  output/my-system-stpa/scenarios/canonical/SCN-001.projection.json
-```
+The producer holds no gold cases and no scorer. Blind evaluation and gold-set
+scoring live outside the producer in `asago-skill` (`asago-eval`), so the
+producer never receives gold content.
 
 ## Development
 
 ```bash
 ./scripts/quality.sh
-./scripts/acceptance.sh
 uv run pytest tests/ -q
 ```
 
-The unit and default acceptance suites are deterministic and do not require an
-LLM endpoint. Live-model acceptance is opt-in with
-`ASAGO_SCENARIO_GENERATOR_QA_PIPELINE=1` and is expected to fail visibly when
-the configured endpoint is unavailable.
+The unit suite is deterministic and does not require an LLM endpoint. Unit
+tests pin behavior, and the phrase tables in `tests/phrases/*.yaml` pin prompt
+text. Pipeline output and harness state are ignored.
 
-Gherkin files under `features/` are committed source. Acceptance IR, DRY
-reports, generated entrypoints, pipeline output, and harness state are ignored.
-See [the development methodology](docs/development/swarmforge.md) and
-[architecture overview](docs/architecture/overview.md).
+### Contract copies
+
+Each contract has one maintained copy. The scenario-handoff contract lives in
+`asago-contracts-core`'s package data; `data/contracts/scenario-handoff` is a
+symlink to it, so the paths other repositories pin keep resolving. The other
+contracts live in `data/contracts/`. These tests run with the rest of `tests/`:
+
+- `tests/test_built_wheels.py` builds every wheel, installs them into a fresh
+  environment and reads each contract from a directory outside the checkout. It
+  compares what the wheels carry with the maintained copies and names each missing file.
+- `tests/test_consumer_independence.py` fails when a requirement, the lock or an
+  import names a consumer package.
+
+The consumer repository checks its copies of `model-profile`, `target-profile` and
+`tool-call-condition` against this checkout, because it resolves this checkout by path.
+Run `scripts/sync_tool_call_condition.py --check --garak ../garak` to check the Garak
+copy of `tool-call-condition`.
+
+See the [architecture overview](docs/architecture/overview.md).
+
+
+Prompt-model re-asks are listed in [model re-asks](docs/architecture/model-reasks.md).
 
 ## License
 

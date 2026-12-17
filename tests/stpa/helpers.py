@@ -7,32 +7,35 @@ sensible defaults so tests only need to specify the fields they vary.
 
 from __future__ import annotations
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.stpa.models.scenario_spec import (
+    AttackerBDI,
+    DefenderBDI,
+    DefenderBelief,
+    DefenderDesire,
+    DefenderIntention,
+    ScenarioSpec,
+    ThreatSource,
+)
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
-    ControlStructure,
+    ControlView,
     ElementRef,
     FeedbackChannel,
-    ProcessModelPart,
-    ReferenceType,
-    Responsibility,
-)
-from asago_scenario_generator.stpa.models.ica_enumeration import (
-    ICA,
-    ICASlot,
-    UCAType,
-)
-from asago_scenario_generator.stpa.models.loss_analysis import (
     Hazard,
     Loss,
-    LossAnalysis,
     LossProvenance,
+    LossView,
+    ProcessModelPart,
+    Responsibility,
     SecurityConstraint,
 )
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 
 
-def make_minimal_loss_analysis() -> LossAnalysis:
-    """Build a minimal valid LossAnalysis with one loss, hazard, and constraint."""
-    return LossAnalysis(
+def make_minimal_loss_analysis() -> LossView:
+    """Build a minimal valid LossView with one loss, hazard, and constraint."""
+    return LossView(
         risk_card_losses=[],
         use_case_losses=[
             Loss(
@@ -45,16 +48,16 @@ def make_minimal_loss_analysis() -> LossAnalysis:
         security_constraints=[
             SecurityConstraint(
                 constraint_id="SC-1",
-                description="Constraint",
+                rule="Constraint",
                 related_hazards=["H-1"],
             )
         ],
     )
 
 
-def make_minimal_control_structure() -> ControlStructure:
-    """Build a minimal valid ControlStructure with one responsibility."""
-    return ControlStructure(
+def make_minimal_control_structure() -> ControlView:
+    """Build a minimal valid ControlView with one responsibility."""
+    return ControlView(
         responsibilities=[
             Responsibility(
                 resp_id="RESP-1",
@@ -80,37 +83,24 @@ def make_minimal_control_structure() -> ControlStructure:
     )
 
 
-def make_ica(
-    ica_id: str = "RESP-1:CA-1-1:NOT_PROVIDED:1",
-    related_hazards: list[str] | None = None,
-    related_constraints: list[str] | None = None,
-) -> ICA:
-    """Build a minimal valid ICA with default hazard and constraint references."""
-    return ICA(
-        ica_id=ica_id,
-        ica_text="Unsafe control action",
-        hazardous_context="Context",
+def make_scenario_spec(scenario_id: str = "SCN-001") -> ScenarioSpec:
+    """Build a minimal valid ScenarioSpec for one not-provided control action."""
+    return ScenarioSpec(
+        scenario_id=scenario_id,
+        threat_source=ThreatSource(
+            ica_slot_id="RESP-1:CA-1-1:NOT_PROVIDED",
+            provenance="structural",
+        ),
+        target_controller="RESP-1",
+        target_control_action="CA-1-1",
+        ica_type=UCAType.not_provided,
+        defender_bdi=DefenderBDI(
+            beliefs=[
+                DefenderBelief(pm_id="PM-1-1", content="Belief", vulnerability="Vuln")
+            ],
+            desires=[DefenderDesire(resp_id="RESP-1", content="Desire")],
+            intentions=[DefenderIntention(ca_id="CA-1-1", content="Intention")],
+        ),
+        attacker_bdi=AttackerBDI(beliefs=["b"], desires=["d"], intentions=["i"]),
         loss_scenario="Scenario",
-        related_hazards=related_hazards or ["H-1"],
-        related_constraints=related_constraints or ["SC-1"],
-    )
-
-
-def make_ica_slot(
-    slot_id: str = "RESP-1:CA-1-1:NOT_PROVIDED",
-    is_na: bool = False,
-    icas: list[ICA] | None = None,
-    na_justification: str | None = None,
-    uca_type: UCAType = UCAType.not_provided,
-) -> ICASlot:
-    """Build a minimal valid ICASlot with default responsibility and control action."""
-    return ICASlot(
-        slot_id=slot_id,
-        responsibility="RESP-1",
-        coordination_link=None,
-        control_action="CA-1-1",
-        uca_type=uca_type,
-        is_na=is_na,
-        icas=icas if icas is not None else ([] if is_na else [make_ica()]),
-        na_justification=na_justification,
     )

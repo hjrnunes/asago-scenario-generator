@@ -6,9 +6,6 @@ ranges using Hypothesis:
 - **BDI grounding**: ``populate_defender_bdi`` always produces beliefs,
   desires, and intentions whose IDs match the control structure.
   ``validate_bdi_grounding`` always passes for specs derived this way.
-- **Tree branch coverage**: ``count_branch_categories`` always returns
-  0–3; ``get_branch_categories`` is always a subset of
-  ``BRANCH_CATEGORIES``.
 - **Traceability chain completeness**: A scenario with all valid links
   produces zero errors; breaking any single link produces an error for
   that link type only.
@@ -22,35 +19,26 @@ ranges using Hypothesis:
 
 from __future__ import annotations
 
-import math
 import re
 
 from hypothesis import HealthCheck, given, settings, strategies as st
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
     ControlAction,
-    ControlStructure,
+    ControlView,
+    ControlledProcess,
     ElementRef,
     FeedbackChannel,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
-    ControlledProcess,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    CoverageAnalysis,
-    EnrichedThreatSet,
-    StructuralThreat,
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
+from asago_scenario_generator.stpa.models.scenario_envelope import (
+    GherkinSpec,
+    ScenarioEnvelope,
 )
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
-from asago_scenario_generator.stpa.models.loss_analysis import (
-    Hazard,
-    Loss,
-    LossAnalysis,
-    LossProvenance,
-    SecurityConstraint,
-)
-from asago_scenario_generator.stpa.models.scenario_envelope import GherkinSpec, ScenarioEnvelope
 from asago_scenario_generator.stpa.models.scenario_spec import (
     AttackerBDI,
     DefenderBDI,
@@ -60,29 +48,21 @@ from asago_scenario_generator.stpa.models.scenario_spec import (
     ScenarioSpec,
     ThreatSource,
 )
-from asago_scenario_generator.stpa.scenario_prod.bdi_generation import (
+from asago_scenario_generator.stpa.scenario_prod.stage5.assemble import (
     generate_scenario_id,
     parse_ica_slot_id,
+)
+from asago_scenario_generator.stpa.scenario_prod.stage5.defender import (
     populate_defender_bdi,
 )
-from asago_scenario_generator.stpa.scenario_prod.eval_metrics import (
-    _safe_rate,
-    _shannon_entropy,
-    metric_bdi_grounding,
-    metric_tree_branch_coverage,
-)
 from asago_scenario_generator.stpa.scenario_prod.validators import (
-    BRANCH_CATEGORIES,
-    count_branch_categories,
-    get_branch_categories,
     validate_traceability,
-    validate_tree_branch_coverage,
 )
+from tests.helpers.stpa_builders import make_loss_analysis
+from tests.helpers.sp3_run import threat_set_of
 
 
-# ---------------------------------------------------------------------------
 # Strategies
-# ---------------------------------------------------------------------------
 
 st_text = st.text(
     alphabet=st.characters(
@@ -100,7 +80,7 @@ def _make_cs(
     n_resps: int = 2,
     n_pms: int = 2,
     n_cas: int = 2,
-) -> ControlStructure:
+) -> ControlView:
     """Build a deterministic control structure for property tests."""
     cps = [ControlledProcess(cp_id="CP-1", description="Interface")]
     responsibilities = []
@@ -110,9 +90,7 @@ def _make_cs(
                 resp_id=f"RESP-{i}",
                 description=f"R{i}",
                 process_model_parts=[
-                    ProcessModelPart(
-                        pm_id=f"PM-{i}-{j}", description=f"PM {i}-{j}"
-                    )
+                    ProcessModelPart(pm_id=f"PM-{i}-{j}", description=f"PM {i}-{j}")
                     for j in range(1, n_pms + 1)
                 ],
                 control_actions=[
@@ -138,27 +116,7 @@ def _make_cs(
                 ],
             )
         )
-    return ControlStructure(responsibilities=responsibilities, controlled_processes=cps)
-
-
-def _make_loss_analysis() -> LossAnalysis:
-    return LossAnalysis(
-        risk_card_losses=[
-            Loss(
-                loss_id="L-1",
-                description="Loss",
-                provenance=LossProvenance.risk_card,
-                source_risk_cards=["r1"],
-            ),
-        ],
-        use_case_losses=[],
-        hazards=[Hazard(hazard_id="H-1", description="H", related_losses=["L-1"])],
-        security_constraints=[
-            SecurityConstraint(
-                constraint_id="SC-1", description="C", related_hazards=["H-1"]
-            ),
-        ],
-    )
+    return ControlView(responsibilities=responsibilities, controlled_processes=cps)
 
 
 def _make_threat(
@@ -168,9 +126,9 @@ def _make_threat(
     ica_id_suffix: int = 1,
     related_hazards: list[str] | None = None,
     related_constraints: list[str] | None = None,
-) -> StructuralThreat:
+) -> CandidateInput:
     slot = f"{resp_id}:{ca_id}:{ica_type.value}"
-    return StructuralThreat(
+    return CandidateInput(
         ica_slot_id=slot,
         provenance="structural",
         ica_id=f"{slot}:{ica_id_suffix}",
@@ -182,15 +140,10 @@ def _make_threat(
     )
 
 
-def _make_ets(threats: list[StructuralThreat] | None = None) -> EnrichedThreatSet:
-    return EnrichedThreatSet(
-        structural_threats=threats or [_make_threat()],
-        coverage_analysis=CoverageAnalysis(
-            structural_coverage={
-                "total_slots": 1, "non_na": 1, "na": 0, "coverage_rate": 1.0
-            },
-        ),
-    )
+def _make_ets(
+    threats: list[CandidateInput] | None = None,
+) -> tuple[CandidateInput, ...]:
+    return threat_set_of(threats or [_make_threat()])
 
 
 def _make_envelope(
@@ -245,7 +198,9 @@ def _make_scenario_spec(
         target_control_action=ca_id,
         ica_type=ica_type,
         defender_bdi=DefenderBDI(
-            beliefs=[DefenderBelief(pm_id=pm_id, content="State", vulnerability="vuln")],
+            beliefs=[
+                DefenderBelief(pm_id=pm_id, content="State", vulnerability="vuln")
+            ],
             desires=[DefenderDesire(resp_id=target_resp, content="R")],
             intentions=[DefenderIntention(ca_id=ca_id, content="A")],
         ),
@@ -254,9 +209,7 @@ def _make_scenario_spec(
     )
 
 
-# ---------------------------------------------------------------------------
 # BDI grounding property tests
-# ---------------------------------------------------------------------------
 
 
 class TestBDIGroundingProperty:
@@ -285,9 +238,7 @@ class TestBDIGroundingProperty:
 
         # Every belief pm_id must exist in the control structure
         valid_pms = {
-            pm.pm_id
-            for r in cs.responsibilities
-            for pm in r.process_model_parts
+            pm.pm_id for r in cs.responsibilities for pm in r.process_model_parts
         }
         for belief in bdi.beliefs:
             assert belief.pm_id in valid_pms
@@ -307,184 +258,8 @@ class TestBDIGroundingProperty:
         for belief in bdi.beliefs:
             assert belief.vulnerability == ""
 
-    @given(
-        n_resps=st.integers(min_value=1, max_value=4),
-        n_pms=st.integers(min_value=1, max_value=3),
-        n_cas=st.integers(min_value=1, max_value=3),
-    )
-    @settings(
-        max_examples=30,
-        deadline=None,
-        suppress_health_check=[HealthCheck.function_scoped_fixture],
-    )
-    def test_bdi_grounding_metric_is_one_for_valid_specs(
-        self, n_resps, n_pms, n_cas
-    ):
-        """metric_bdi_grounding returns 1.0 for specs from populate_defender_bdi."""
-        cs = _make_cs(n_resps=n_resps, n_pms=n_pms, n_cas=n_cas)
-        envelopes = []
-        for i in range(n_resps):
-            resp = cs.responsibilities[i]
-            ca = resp.control_actions[0]
-            bdi = populate_defender_bdi(cs, resp.resp_id)
-            # Fill in vulnerabilities (as the LLM would)
-            for belief in bdi.beliefs:
-                belief.vulnerability = "exploitable"
-            spec = ScenarioSpec(
-                scenario_id=f"SCN-{i + 1:03d}",
-                threat_source=ThreatSource(
-                    ica_slot_id=f"{resp.resp_id}:{ca.ca_id}:NOT_PROVIDED",
-                    provenance="structural",
-                    ica_id=f"{resp.resp_id}:{ca.ca_id}:NOT_PROVIDED:1",
-                ),
-                target_controller=resp.resp_id,
-                target_control_action=ca.ca_id,
-                ica_type=UCAType.not_provided,
-                defender_bdi=bdi,
-                attacker_bdi=AttackerBDI(
-                    beliefs=["b"], desires=["d"], intentions=["i"]
-                ),
-                loss_scenario="Loss",
-            )
-            envelopes.append(_make_envelope(spec=spec))
 
-        result = metric_bdi_grounding(envelopes, cs)
-        assert result["belief_grounding_rate"] == 1.0
-        assert result["desire_grounding_rate"] == 1.0
-        assert result["intention_grounding_rate"] == 1.0
-
-
-# ---------------------------------------------------------------------------
-# Tree branch coverage property tests
-# ---------------------------------------------------------------------------
-
-
-class TestTreeBranchCoverageProperty:
-    """Branch category counting invariants."""
-
-    @given(
-        categories=st.lists(
-            st.sampled_from(BRANCH_CATEGORIES + ["unknown", ""]),
-            min_size=0,
-            max_size=10,
-        )
-    )
-    @settings(max_examples=50, deadline=None)
-    def test_count_branch_categories_bounded(self, categories):
-        """count_branch_categories always returns 0–3."""
-        tree = {
-            "root": "r",
-            "branches": [
-                {"category": cat, "label": "l", "children": []}
-                for cat in categories
-            ],
-            "leaves": [],
-        }
-        count = count_branch_categories(tree)
-        assert 0 <= count <= 3
-
-    @given(
-        categories=st.lists(
-            st.sampled_from(BRANCH_CATEGORIES + ["unknown"]),
-            min_size=0,
-            max_size=10,
-        )
-    )
-    @settings(max_examples=50, deadline=None)
-    def test_get_branch_categories_subset(self, categories):
-        """get_branch_categories is always a subset of BRANCH_CATEGORIES."""
-        tree = {
-            "root": "r",
-            "branches": [
-                {"category": cat, "label": "l", "children": []}
-                for cat in categories
-            ],
-            "leaves": [],
-        }
-        cats = get_branch_categories(tree)
-        assert cats.issubset(set(BRANCH_CATEGORIES))
-
-    @given(
-        categories=st.lists(
-            st.sampled_from(BRANCH_CATEGORIES),
-            min_size=2,
-            max_size=3,
-            unique=True,
-        )
-    )
-    @settings(max_examples=30, deadline=None)
-    def test_valid_tree_passes_validator(self, categories):
-        """Trees with ≥2 valid categories always pass validation."""
-        tree = {
-            "root": "r",
-            "branches": [
-                {"category": cat, "label": "l", "children": []}
-                for cat in categories
-            ],
-            "leaves": [],
-        }
-        result = validate_tree_branch_coverage(tree)
-        assert result.passed
-
-    @given(
-        category=st.sampled_from(BRANCH_CATEGORIES),
-    )
-    @settings(max_examples=10, deadline=None)
-    def test_single_category_fails_validator(self, category):
-        """Trees with only 1 category always fail validation."""
-        tree = {
-            "root": "r",
-            "branches": [
-                {"category": category, "label": "l", "children": []},
-            ],
-            "leaves": [],
-        }
-        result = validate_tree_branch_coverage(tree)
-        assert not result.passed
-
-    @given(
-        n_valid=st.integers(min_value=0, max_value=5),
-        n_invalid=st.integers(min_value=0, max_value=5),
-    )
-    @settings(max_examples=30, deadline=None)
-    def test_metric_coverage_rate_in_range(self, n_valid, n_invalid):
-        """Coverage rate is always in [0, 1]."""
-        envelopes = []
-        for i in range(n_valid):
-            envelopes.append(
-                _make_envelope(
-                    spec=_make_scenario_spec(scenario_id=f"SCN-{i + 1:03d}"),
-                    attack_tree={
-                        "root": "r",
-                        "branches": [
-                            {"category": "controller_side", "label": "l", "children": []},
-                            {"category": "path_side", "label": "l", "children": []},
-                        ],
-                        "leaves": [],
-                    },
-                )
-            )
-        for i in range(n_invalid):
-            envelopes.append(
-                _make_envelope(
-                    spec=_make_scenario_spec(scenario_id=f"SCN-{n_valid + i + 1:03d}"),
-                    attack_tree={
-                        "root": "r",
-                        "branches": [
-                            {"category": "controller_side", "label": "l", "children": []},
-                        ],
-                        "leaves": [],
-                    },
-                )
-            )
-        result = metric_tree_branch_coverage(envelopes)
-        assert 0.0 <= result["coverage_rate"] <= 1.0
-        assert result["total_scenarios"] == n_valid + n_invalid
-
-
-# ---------------------------------------------------------------------------
 # Traceability chain completeness property tests
-# ---------------------------------------------------------------------------
 
 
 class TestTraceabilityChainProperty:
@@ -493,7 +268,7 @@ class TestTraceabilityChainProperty:
     def test_valid_chain_produces_no_errors(self):
         """A scenario with all valid links produces zero traceability errors."""
         cs = _make_cs()
-        la = _make_loss_analysis()
+        la = make_loss_analysis()
         ets = _make_ets()
         env = _make_envelope()
         errors = validate_traceability([env], ets, cs, la)
@@ -518,13 +293,11 @@ class TestTraceabilityChainProperty:
         constraint checks only run when the ICA link is intact.
         """
         cs = _make_cs()
-        la = _make_loss_analysis()
+        la = make_loss_analysis()
 
         hazards = ["H-99"] if break_hazard else ["H-1"]
         constraints = ["SC-99"] if break_constraint else ["SC-1"]
-        threat = _make_threat(
-            related_hazards=hazards, related_constraints=constraints
-        )
+        threat = _make_threat(related_hazards=hazards, related_constraints=constraints)
         ets = _make_ets(threats=[threat])
 
         spec = _make_scenario_spec(
@@ -568,10 +341,8 @@ class TestTraceabilityChainProperty:
     def test_valid_scenarios_produce_zero_errors(self, n_scenarios):
         """Multiple valid scenarios produce zero traceability errors."""
         cs = _make_cs()
-        la = _make_loss_analysis()
-        threats = [
-            _make_threat(ica_id_suffix=i + 1) for i in range(n_scenarios)
-        ]
+        la = make_loss_analysis()
+        threats = [_make_threat(ica_id_suffix=i + 1) for i in range(n_scenarios)]
         ets = _make_ets(threats=threats)
         envelopes = [
             _make_envelope(
@@ -586,98 +357,7 @@ class TestTraceabilityChainProperty:
         assert len(errors) == 0
 
 
-# ---------------------------------------------------------------------------
-# Shannon entropy property tests
-# ---------------------------------------------------------------------------
-
-
-class TestShannonEntropyProperty:
-    """Shannon entropy mathematical invariants."""
-
-    @given(
-        counts=st.dictionaries(
-            keys=st.text(min_size=1, max_size=5, alphabet="abcdefghij"),
-            values=st.integers(min_value=0, max_value=100),
-            min_size=0,
-            max_size=10,
-        )
-    )
-    @settings(max_examples=50, deadline=None)
-    def test_non_negative(self, counts):
-        """Shannon entropy is always non-negative."""
-        entropy = _shannon_entropy(counts)
-        assert entropy >= 0.0
-
-    @given(
-        n_categories=st.integers(min_value=1, max_value=10),
-    )
-    @settings(max_examples=20, deadline=None)
-    def test_max_entropy_with_uniform_distribution(self, n_categories):
-        """Uniform distribution gives entropy = log2(n)."""
-        counts = {f"cat_{i}": 10 for i in range(n_categories)}
-        entropy = _shannon_entropy(counts)
-        expected = round(math.log2(n_categories), 6)
-        assert abs(entropy - expected) < 1e-5
-
-    @given(
-        n_categories=st.integers(min_value=1, max_value=10),
-    )
-    @settings(max_examples=20, deadline=None)
-    def test_zero_entropy_with_single_category(self, n_categories):
-        """Single non-zero category gives entropy = 0."""
-        counts = {f"cat_{i}": 0 for i in range(n_categories)}
-        counts["cat_0"] = 42
-        entropy = _shannon_entropy(counts)
-        assert entropy == 0.0
-
-    def test_zero_entropy_with_empty_counts(self):
-        """Empty counts dict gives entropy = 0."""
-        assert _shannon_entropy({}) == 0.0
-
-    def test_zero_entropy_with_all_zeros(self):
-        """All-zero counts gives entropy = 0."""
-        assert _shannon_entropy({"a": 0, "b": 0}) == 0.0
-
-    def test_count_of_one_contributes(self):
-        """A category with count=1 must contribute to entropy."""
-        counts = {"a": 1, "b": 1}
-        entropy = _shannon_entropy(counts)
-        expected = round(1.0, 6)  # log2(2) = 1.0
-        assert abs(entropy - expected) < 1e-5
-
-
-# ---------------------------------------------------------------------------
-# Safe rate property tests
-# ---------------------------------------------------------------------------
-
-
-class TestSafeRateProperty:
-    """_safe_rate mathematical invariants."""
-
-    @given(
-        numerator=st.integers(min_value=0, max_value=1000),
-        denominator=st.integers(min_value=1, max_value=1000),
-    )
-    @settings(max_examples=50, deadline=None)
-    def test_rate_in_unit_interval(self, numerator, denominator):
-        """Rate is in [0, 1] when numerator ≤ denominator."""
-        n = min(numerator, denominator)
-        rate = _safe_rate(n, denominator)
-        assert 0.0 <= rate <= 1.0
-
-    @given(
-        denominator=st.integers(min_value=-100, max_value=0),
-    )
-    @settings(max_examples=20, deadline=None)
-    def test_zero_denominator_returns_zero(self, denominator):
-        """Zero or negative denominator returns 0."""
-        if denominator == 0:
-            assert _safe_rate(5, 0) == 0
-
-
-# ---------------------------------------------------------------------------
 # Scenario ID format property tests
-# ---------------------------------------------------------------------------
 
 
 class TestScenarioIdProperty:
@@ -704,9 +384,7 @@ class TestScenarioIdProperty:
             assert generate_scenario_id(a) == generate_scenario_id(b)
 
 
-# ---------------------------------------------------------------------------
 # parse_ica_slot_id round-trip property tests
-# ---------------------------------------------------------------------------
 
 
 class TestParseICASlotIdProperty:
@@ -715,14 +393,23 @@ class TestParseICASlotIdProperty:
     @given(
         controller=st.text(
             alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-",
-            min_size=1, max_size=10,
+            min_size=1,
+            max_size=10,
         ),
         control_action=st.text(
             alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-",
-            min_size=1, max_size=10,
+            min_size=1,
+            max_size=10,
         ),
         ica_type=st.sampled_from(
-            ["NOT_PROVIDED", "INCORRECT", "TOO_LATE", "TOO_EARLY", "STOPPED_TOO_SOON", "STOPPED_TOO_LATE"]
+            [
+                "NOT_PROVIDED",
+                "INCORRECT",
+                "TOO_LATE",
+                "TOO_EARLY",
+                "STOPPED_TOO_SOON",
+                "STOPPED_TOO_LATE",
+            ]
         ),
     )
     @settings(max_examples=50, deadline=None)
@@ -739,8 +426,8 @@ class TestParseICASlotIdProperty:
     )
     @settings(max_examples=20, deadline=None)
     def test_invalid_format_raises(self, n_parts):
-        """Slot IDs without exactly 3 colon-separated parts raise ValueError."""
-        if n_parts == 3:
+        """A slot has three parts, or four with explicit action temporality."""
+        if n_parts in {3, 4}:
             # Valid — should not raise
             parts = ":".join(f"x{i}" for i in range(n_parts))
             result = parse_ica_slot_id(parts)

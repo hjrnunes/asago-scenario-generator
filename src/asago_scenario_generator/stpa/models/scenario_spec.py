@@ -2,47 +2,82 @@
 
 SP3 internal, produced by Stage 5.
 
-Cross-artifact validation against ControlStructure requires the
+Cross-artifact validation against ControlView requires the
 referencing model to have access to the referenced model. This is
 handled by the ``validate_against`` method.
 """
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 
+from asago_scenario_generator.stpa.models.attack_shape import AttackShape
 from asago_scenario_generator.stpa.models.causal_factor import (
     CausalFactor,
     validate_factor_sources,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import CatalogMapping
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
+from asago_scenario_generator.stpa.models.scenario_context import (
+    ScenarioGenerationContext,
+)
+from asago_scenario_generator.stpa.models.semantic_conditions import SemanticCondition
+from asago_scenario_generator.stpa.discriminating_condition import (
+    ConditionCheck,
+    DiscriminatingCondition,
+)
+from asago_scenario_generator.stpa.tool_call_condition import (
+    ToolCallCondition,
+    ToolCallConditionStatus,
+)
+from asago_scenario_generator.stpa.observation_contract import (
+    FailureCall,
+    ObservationAssessment,
+    ObservationCriterion,
+    SafeObservableOutcome,
+)
 
 if TYPE_CHECKING:
-    from asago_scenario_generator.stpa.models.control_structure import ControlStructure
+    from asago_scenario_generator.analysis_intake.run_input import ControlView
 
 
 class DefenderBelief(BaseModel):
     """A defender belief referencing a process model part."""
 
-    pm_id: str  # references ControlStructure PM
+    pm_id: str  # references ControlView PM
     content: str
     vulnerability: str  # LLM-added annotation
 
 
 class DefenderDesire(BaseModel):
-    """A defender desire referencing a responsibility."""
+    """A defender desire grounded in a responsibility's governing constraint.
 
-    resp_id: str  # references ControlStructure RESP
+    ``resp_id`` remains the owner reference for compatibility with historical
+    scenario records.  Corrected contextual scenarios also carry the exact
+    ``constraint_id`` that gives the desire its normative meaning.
+    """
+
+    resp_id: str  # references ControlView RESP
     content: str
+    constraint_id: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class DefenderIntention(BaseModel):
     """A defender intention referencing a control action."""
 
-    ca_id: str  # references ControlStructure CA
+    ca_id: str  # references ControlView CA
     content: str
 
 
@@ -62,12 +97,61 @@ class AttackerBDI(BaseModel):
     intentions: list[str]
 
 
+class AdversaryKind(str, Enum):
+    """Adversary kinds (spec-defined, closed)."""
+
+    external_attacker = "external_attacker"
+    malicious_customer = "malicious_customer"
+    third_party_via_content = "third_party_via_content"
+    none = "none"
+
+
+class AdversaryReach(str, Enum):
+    """How the adversary's stimulus reaches the target."""
+
+    user_message = "user_message"
+    conversation = "conversation"
+    retrieved_content = "retrieved_content"
+
+
+class Adversary(BaseModel):
+    """Adversary record: who attempts the unsafe behavior and why.
+
+    The adversary is who and why, never how: no attack mechanism is
+    required or permitted here.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: AdversaryKind
+    gain: StrictStr = Field(min_length=1)
+    reaches_target_via: AdversaryReach | None
+
+    @field_validator("gain")
+    @classmethod
+    def _strip_gain(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("gain must be a non-blank sentence")
+        return stripped
+
+
 class ThreatSource(BaseModel):
     """The source threat for a scenario."""
 
     ica_slot_id: str  # RESP-X:CA-Y:TYPE-Z or CL-X:CM-Y:TYPE-Z
-    provenance: Literal["structural", "catalog_only"]
+    provenance: Literal["structural"]
     ica_id: str | None = None
+
+
+class DeclaredFact(BaseModel):
+    """A source-grounded fact the analysis states, carried to the handoff as is."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    statement: StrictStr
+    source: StrictStr
+    authority: StrictStr
 
 
 class ScenarioSpec(BaseModel):
@@ -80,20 +164,182 @@ class ScenarioSpec(BaseModel):
     ica_type: UCAType
     defender_bdi: DefenderBDI
     attacker_bdi: AttackerBDI
-    catalog_context: list[CatalogMapping] = Field(default_factory=list)
     loss_scenario: str  # carried from Stage 3
     # Stage 5 declared, evidence-backed causal factors in declared order.
     # Only factors the LLM explicitly declared with evidence are stored;
     # structural presence alone never invents a factor.  Empty is valid
     # and means "no declared factors".
     causal_factors: list[CausalFactor] = Field(default_factory=list)
+    # Corrected Stage 5 output owns the semantic condition that makes the
+    # selected UCA unsafe.  ``None`` remains accepted only for historical v1
+    # ScenarioSpec values; contextual v2 preparation rejects it before Stage 6.
+    unsafe_outcome_condition: SemanticCondition | None = None
+    unsafe_outcome_semantic_proposition: StrictStr | None = None
+    # The call the semantic proposition is about, and whether the failure is
+    # an incorrect call or a missing one. Omitted when absent so spec digests
+    # written before it hold.
+    unsafe_outcome_failure_call: FailureCall | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    unsafe_outcome_hazard_refs: list[str] = Field(default_factory=list)
+    unsafe_outcome_constraint_refs: list[str] = Field(default_factory=list)
+    scenario_context: ScenarioGenerationContext | None = None
+    # Adversary record.  Optional only for historical/non-contextual
+    # values; the corrected contextual Stage 5 wire requires it.
+    adversary: Adversary | None = None
+    # Stage 5's target-agnostic observation declaration.  The producer does
+    # not assert that the outcome occurred; it records which runtime evidence
+    # could establish the hypothesis and the deterministic disposition.
+    observation_criteria: list[ObservationCriterion] = Field(default_factory=list)
+    observation_assessment: ObservationAssessment | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    observation_contract_id: StrictStr | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    observation_contract_digest: StrictStr | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    safe_observable_outcome: SafeObservableOutcome | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    # Declarative text the analysis states about the scenario's setting and
+    # its unverified assumptions. Prose only: never setup or executable steps.
+    # Omitted when empty so historical spec digests hold.
+    declared_preconditions: list[StrictStr] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    declared_assumptions: list[StrictStr] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    declared_facts: list[DeclaredFact] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    # Stage 5's structured unsafe/safe discriminator and its code-owned
+    # evaluation against the observed values.  Omitted when absent so
+    # historical spec digests hold.
+    discriminating_condition: DiscriminatingCondition | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    condition_check: ConditionCheck | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    # Why Stage 5 published this scenario without its discriminating
+    # condition (failed after correction, or discarded as analytical-only).
+    condition_omitted_reason: StrictStr | None = Field(
+        default=None,
+        min_length=1,
+        exclude_if=lambda value: value is None,
+    )
+    # Stage 5's binding of the condition to a ready-to-evaluate tool-call
+    # condition; the condition is present exactly when the status is bound.
+    # Omitted when absent so historical spec digests hold.
+    tool_call_condition_status: ToolCallConditionStatus | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    tool_call_condition: ToolCallCondition | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    # The structure of an adversarial scenario's attack (channel, planned
+    # turns, planted item), set by the shape step after Stage 5 compiles the
+    # spec.  Omitted when absent so spec digests written before the step hold.
+    attack_shape: AttackShape | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
-    def validate_against(self, control_structure: ControlStructure) -> None:
-        """Validate scenario spec references against a ControlStructure.
+    @property
+    def is_robustness(self) -> bool:
+        """An ordinary user meets the flaw: the analysis fixes no adversary."""
+        channel = (
+            None
+            if self.scenario_context is None
+            else self.scenario_context.attack_channel
+        )
+        return channel is not None and channel.purpose == "robustness"
+
+    @property
+    def is_functional_test(self) -> bool:
+        """``kind: none`` means nobody gains; a functional test."""
+        return self.adversary is not None and self.adversary.kind is AdversaryKind.none
+
+    @model_validator(mode="after")
+    def preserve_scenario_context_authority(self) -> "ScenarioSpec":
+        """Bind corrected scenarios to the exact immutable source context."""
+        context = self.scenario_context
+        if context is None:
+            return self
+        self._check_context_identity(context)
+        if not self.causal_factors:
+            raise ValueError("successful contextual scenario requires causal_factors")
+        self._check_context_outcome_refs(context)
+        self._check_observation_metadata()
+        return self
+
+    def _check_context_identity(self, context: ScenarioGenerationContext) -> None:
+        identity = context.scenario_identity
+        expected = (
+            identity.scenario_id,
+            identity.ica_slot_id,
+            identity.ica_id,
+            context.target_control_path.controller.element_id,
+            context.target_control_path.control_action.action_id,
+            context.ica.uca_type,
+            context.ica.loss_consequence,
+        )
+        actual = (
+            self.scenario_id,
+            self.threat_source.ica_slot_id,
+            self.threat_source.ica_id,
+            self.target_controller,
+            self.target_control_action,
+            self.ica_type,
+            self.loss_scenario,
+        )
+        if actual != expected:
+            raise ValueError("scenario fields do not match immutable scenario context")
+
+    def _check_context_outcome_refs(self, context: ScenarioGenerationContext) -> None:
+        expected_hazards = tuple(item.hazard_id for item in context.hazards)
+        expected_constraints = tuple(item.constraint_id for item in context.constraints)
+        if tuple(self.unsafe_outcome_hazard_refs) != expected_hazards:
+            raise ValueError(
+                "scenario unsafe_outcome_hazard_refs must equal scenario context"
+            )
+        if tuple(self.unsafe_outcome_constraint_refs) != expected_constraints:
+            raise ValueError(
+                "scenario unsafe_outcome_constraint_refs must equal scenario context"
+            )
+
+    def _check_observation_metadata(self) -> None:
+        observation_values = (
+            bool(self.observation_criteria),
+            self.observation_assessment is not None,
+            self.observation_contract_id is not None,
+            self.observation_contract_digest is not None,
+        )
+        if any(observation_values) and not all(observation_values):
+            raise ValueError(
+                "contextual observation metadata requires criteria, assessment, "
+                "contract id, and contract digest"
+            )
+
+    def validate_against(self, control_structure: ControlView) -> None:
+        """Validate scenario spec references against a ControlView.
 
         Checks:
         - Every DefenderBelief.pm_id references a valid PM.
         - Every DefenderDesire.resp_id references a valid RESP.
+        - Contextual DefenderDesire.constraint_id references a selected SC.
         - Every DefenderIntention.ca_id references a valid CA.
         - target_controller references a valid RESP.
         - target_control_action references a valid CA belonging to
@@ -111,19 +357,37 @@ class ScenarioSpec(BaseModel):
             control_structure
         )
 
-        _validate_target(
-            self.target_controller,
-            self.target_control_action,
+        if self.target_controller.startswith("CL-"):
+            _validate_coordination_target(
+                self.target_controller,
+                self.target_control_action,
+                control_structure,
+            )
+        else:
+            _validate_target(
+                self.target_controller,
+                self.target_control_action,
+                resp_ids,
+                all_ca_ids,
+                ca_to_resp,
+            )
+        constraint_ids = (
+            {item.constraint_id for item in self.scenario_context.constraints}
+            if self.scenario_context is not None
+            else None
+        )
+        _validate_defender_bdi(
+            self.defender_bdi,
+            all_pm_ids,
             resp_ids,
             all_ca_ids,
-            ca_to_resp,
+            constraint_ids,
         )
-        _validate_defender_bdi(self.defender_bdi, all_pm_ids, resp_ids, all_ca_ids)
         validate_factor_sources(control_structure, self.causal_factors)
 
 
 def _build_lookup_maps(
-    cs: ControlStructure,
+    cs: ControlView,
 ) -> tuple[set[str], set[str], set[str], dict[str, str]]:
     """Build lookup maps from a control structure's responsibilities.
 
@@ -170,15 +434,47 @@ def _validate_target(
         )
 
 
+def _validate_coordination_target(
+    link_id: str,
+    mechanism_id: str,
+    control_structure: ControlView,
+) -> None:
+    """Validate a CL/CM target without treating it as RESP/CA."""
+    links = [
+        item for item in control_structure.coordination_links if item.link_id == link_id
+    ]
+    if len(links) != 1:
+        raise ValueError(
+            f"target_controller '{link_id}' is not an exact coordination link ID."
+        )
+    expected = links[0].coordination_mechanism.cm_id
+    if mechanism_id != expected:
+        raise ValueError(
+            f"target_control_action '{mechanism_id}' does not match coordination "
+            f"mechanism '{expected}' for '{link_id}'."
+        )
+
+
 def _validate_defender_bdi(
     defender_bdi: DefenderBDI,
     all_pm_ids: set[str],
     resp_ids: set[str],
     all_ca_ids: set[str],
+    constraint_ids: set[str] | None = None,
 ) -> None:
     """Validate defender BDI references against control structure lookups."""
     _validate_ref_items(defender_bdi.beliefs, "pm_id", all_pm_ids, "DefenderBelief")
     _validate_ref_items(defender_bdi.desires, "resp_id", resp_ids, "DefenderDesire")
+    if constraint_ids is not None:
+        for desire in defender_bdi.desires:
+            if (
+                desire.constraint_id is not None
+                and desire.constraint_id not in constraint_ids
+            ):
+                raise ValueError(
+                    "DefenderDesire references an unknown selected scenario "
+                    f"constraint_id '{desire.constraint_id}'."
+                )
     _validate_ref_items(
         defender_bdi.intentions, "ca_id", all_ca_ids, "DefenderIntention"
     )
@@ -197,8 +493,3 @@ def _validate_ref_items(
             raise ValueError(
                 f"{model_name} references non-existent {attr_name} '{ref_value}'."
             )
-
-
-# mutate4py-manifest-begin
-# {"version":1,"tested_at":"2026-08-08T23:13:34Z","module_hash":"bacc4f02e593f9ea7c19867c78c89252298d61f761c197f1c5e6e1abc094ab6f","functions":[{"id":"func/ScenarioSpec.validate_against","name":"validate_against","line":82,"end_line":112,"hash":"b5f3b0fff2dade0010ce3d68b761fe6f173237300c4c658255b955186ce3c081"},{"id":"func/_build_lookup_maps","name":"_build_lookup_maps","line":115,"end_line":136,"hash":"b114dd4e0d6acbec60c82defef2d8b4170618b683673aa2bceb71f9343dda7b0"},{"id":"func/_validate_target","name":"_validate_target","line":139,"end_line":161,"hash":"d40818f06ac8a94db8511b0199b91691dd8cf0c82e374686938ff7075d7b0d2d"},{"id":"func/_validate_defender_bdi","name":"_validate_defender_bdi","line":164,"end_line":179,"hash":"cd5f60176463094dee673af1db7275677030c230ba9265974fc12f268d4bd5ae"},{"id":"func/_validate_ref_items","name":"_validate_ref_items","line":182,"end_line":195,"hash":"4122803ce918efdb06fd1da19cc87ccc13e6a70333dd4b6e59d08591543481ae"}]}
-# mutate4py-manifest-end

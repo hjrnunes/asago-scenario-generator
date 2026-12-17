@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "asago-handoff"
+version = "0.1.0"
+description = "The scenario-handoff rules the producer, the consumer and the orchestrator share."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["asago-contracts-core>=0.1,<0.2", "jsonschema>=4.0"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv.sources]
+asago-contracts-core = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/asago_handoff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

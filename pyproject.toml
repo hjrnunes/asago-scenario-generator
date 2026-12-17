@@ -6,8 +6,12 @@ build-backend = "hatchling.build"
 name = "asago-scenario-generator"
 version = "0.1.0"
 description = "LLM-driven red-teaming scenario generator for LLM and agentic AI systems"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
+    # ``stpa/scenario_prod/handoff.py`` reads the handoff contract, the installed spec
+    # set and the envelope writer from the shared core, so the app names it directly
+    # instead of relying on another dependency's resolution.
+    "asago-contracts-core>=0.1,<0.2",
     "jinja2>=3.1",
     "jsonschema>=4.0",
     "pydantic>=2.0",
@@ -28,7 +32,6 @@ asago-scenario-generator = "asago_scenario_generator.cli:app"
 [dependency-groups]
 dev = [
     "hypothesis>=6.164.0",
-    "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
     "ruff",
 ]
@@ -36,18 +39,46 @@ dev = [
 [tool.uv]
 exclude-newer = "7 days"
 
+[tool.uv.sources]
+# The contracts core: the shared handoff validator, canonical JSON, the installed spec
+# reader and the envelope. The app reads it.
+asago-contracts-core = { workspace = true }
+# Keep bulky non-package directories out of mutate4py's workspace
+# discovery and per-worker tree copies (the tool skips excluded dirs in
+# both).
+[tool.uv.workspace]
+members = ["packages/*"]
+exclude = [
+    "output",
+    "tmp",
+    "dist",
+    ".worktrees",
+    ".hypothesis",
+    "ai",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# Cleanup C2 (asago-5h8j.3.2) names F401 (unused import) and F841 (unused
+# local) explicitly, so the requirement lives in config instead of in ruff's
+# defaults. extend-select keeps every default rule (E4, E7, E9, F) in the
+# blocking scripts/quality.sh gate; a plain `select` would replace the
+# defaults and narrow the gate, so do not use one here.
+extend-select = ["F401", "F841"]
+
 [tool.hatch.build.targets.wheel.force-include]
 "data" = "asago_scenario_generator/data/bundled"
 
 [tool.pytest.ini_options]
-# Bare `pytest` runs the unit suite only. The acceptance suite is generated
-# from Gherkin IR and is run explicitly (`pytest build/acceptance/generated/`) so
-# that a generation step is never mistaken for a unit-test regression.
 testpaths = ["tests"]
 # Resolve the package from the rootdir-relative src tree so pytest runs inside
 # isolated mutation-worker copies import the copy being mutated rather than an
 # editable-installed absolute path to the live workspace.
-pythonpath = ["src"]
+# The replay gate is development tooling in scripts/, outside the package.
+pythonpath = ["src", "scripts"]
 # Without this, collection walks scratch and worktree directories and picks
 # up stray `test_*.py` files that are not part of any suite.
 # This setting REPLACES pytest's defaults rather than extending them, so the
@@ -69,7 +100,4 @@ norecursedirs = [
     "output",
     "data",
     "*.egg-info",
-]
-markers = [
-    "acceptance: generated Gherkin acceptance test (run via build/acceptance/generated/)",
 ]

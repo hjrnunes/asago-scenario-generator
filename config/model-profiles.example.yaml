@@ -4,29 +4,58 @@ gemma4-openrouter:
   base_url: https://openrouter.ai/api/v1
   model: google/gemma-4-26b-a4b-it
   api_key: YOUR-API-KEY-HERE
-  max_completion_tokens: 16384
+  context_window: 262144
+  max_completion_tokens: 8192
   timeout: 300
   temperature: 0.4
 gemma4-local:
   base_url: https://your-local-endpoint.example.com/v1
   model: gemma-4-26b-a4b-it
   api_key: unused
-  max_completion_tokens: 16384
+  context_window: 32768
+  max_completion_tokens: 8192
   timeout: 300
   temperature: 1.0
   top_p: 0.95
   top_k: 64
   use_guided_decoding: false
+qwen-local:
+  base_url: https://your-local-qwen-endpoint.example.com/v1
+  model: qwen3.5-27b
+  api_key: unused
+  context_window: 32768
+  max_completion_tokens: 8192
+  timeout: 300
+  temperature: 1.0
+  top_p: 1.0
+  enable_thinking: false
+  use_guided_decoding: true
 gemma4-oc-taxonomy:
   base_url: https://your-openshift-gemma-endpoint.example.com/v1
   model: gemma-4-26b-a4b-it
   api_key: unused
+  context_window: 32768
+  max_completion_tokens: 8192
   timeout: 300
   temperature: 0.4
 sonnet-4:
   base_url: https://openrouter.ai/api/v1
   model: anthropic/claude-sonnet-4
   api_key: YOUR-API-KEY-HERE
-  max_completion_tokens: 16384
+  context_window: 200000
+  max_completion_tokens: 8192
   timeout: 300
   temperature: 0.3
+luna:
+  base_url: https://api.openai.com/v1
+  model: gpt-6-luna
+  api_key: YOUR-API-KEY-HERE
+  context_window: 1050000
+  max_completion_tokens: 32000
+  reasoning_effort: medium
+  service_tier: flex
+  service_tier_fallback: default
+  sampling_controls: false
+  strict_json_schema: false
+  json_schema_strict: false
+  timeout: 900

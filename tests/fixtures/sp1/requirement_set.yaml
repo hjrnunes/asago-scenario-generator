@@ -1,0 +1,7 @@
+# A valid RequirementSet payload for Stage 2 Call 1.
+one_requirement:
+  requirements:
+  - req_id: REQ-1
+    description: Verify user identity
+    classification: control
+    source_constraint: SC-1

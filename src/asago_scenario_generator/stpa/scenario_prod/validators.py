@@ -1,8 +1,8 @@
 """Stage 7 — Validators (stage-local + end-to-end traceability).
 
 Stage-local validators check BDI grounding, vulnerability completeness,
-tree branch coverage, and Gherkin structure. End-to-end traceability
-validation checks the full provenance chain:
+tree branch and factor-evidence coverage, and Gherkin correspondence.
+End-to-end traceability validation checks the full provenance chain:
 provenance root → loss → hazard → constraint → responsibility → CA → ICA → scenario.
 """
 
@@ -10,43 +10,37 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from asago_scenario_generator.stpa.models.control_structure import (
-    ControlStructure,
+from asago_scenario_generator.analysis_intake.run_input import (
+    CandidateInput,
+    ControlView,
+    LossView,
     Responsibility,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import (
-    EnrichedThreatSet,
-    StructuralThreat,
-)
-from asago_scenario_generator.stpa.models.loss_analysis import LossAnalysis
 from asago_scenario_generator.stpa.models.scenario_envelope import (
     GherkinSpec,
     ScenarioEnvelope,
 )
 from asago_scenario_generator.stpa.models.scenario_spec import ScenarioSpec
+from asago_scenario_generator.stpa.scenario_prod.tree_sources import (
+    AND_OR_TREE_FORMAT,
+    context_tree_sources,
+    defender_tree_sources,
+)
 
 __all__ = [
     "ValidationResult",
     "TraceabilityError",
     "validate_bdi_grounding",
     "validate_vulnerability_completeness",
-    "validate_tree_branch_coverage",
-    "validate_gherkin_structure",
+    "validate_tree_factor_evidence_coverage",
+    "validate_and_or_tree_structure",
     "validate_loss_hazard_id_references",
-    "validate_attack_tree_root_label",
-    "validate_tree_id_references",
     "validate_traceability",
-    "detect_orphan_elements",
-    "detect_orphan_icas",
     "collect_valid_tree_ids",
-    "count_branch_categories",
-    "get_branch_categories",
-    "BRANCH_CATEGORIES",
 ]
-
-BRANCH_CATEGORIES = ["controller_side", "path_side", "coordination_gap"]
 
 LEGAL_PROVENANCE_ROOTS = {"risk_card", "use_case", "critic_derived"}
 
@@ -56,6 +50,8 @@ _TREE_ID_SPECS: list[tuple[str, str]] = [
     (r"FB-\d+-\d+", "FB"),
     (r"CA-\d+-\d+", "CA"),
     (r"RESP-\d+", "RESP"),
+    (r"CL-\d+", "CL"),
+    (r"CM-\d+", "CM"),
 ]
 
 
@@ -70,10 +66,6 @@ class ValidationResult:
     def success(cls) -> ValidationResult:
         return cls(passed=True, errors=[])
 
-    @classmethod
-    def failure(cls, errors: list[str]) -> ValidationResult:
-        return cls(passed=False, errors=errors)
-
 
 @dataclass
 class TraceabilityError:
@@ -87,7 +79,7 @@ class TraceabilityError:
 
 def validate_bdi_grounding(
     scenario_spec: ScenarioSpec,
-    control_structure: ControlStructure,
+    control_structure: ControlView,
 ) -> ValidationResult:
     """Validate that defender BDI references valid control structure IDs.
 
@@ -133,128 +125,236 @@ def validate_vulnerability_completeness(
     return ValidationResult(passed=len(errors) == 0, errors=errors)
 
 
-def count_branch_categories(attack_tree: dict) -> int:
-    """Count how many of the 3 branch categories are used in the tree."""
-    return len(get_branch_categories(attack_tree))
+def validate_tree_factor_evidence_coverage(
+    attack_tree: dict,
+    scenario_spec: ScenarioSpec,
+) -> ValidationResult:
+    """Require an attack tree to cover declared factors with exact evidence.
 
+    Branch-category counts are a presentation property, not evidence that a
+    tree explains a scenario.  For a contextual Stage 5 result, the first
+    declared factor must occur by its exact structural source ID (or by its
+    complete normalized evidence phrase), and structural
+    references outside the selected path are rejected unless they are exact
+    sources for grounded defender BDI evidence. Additional declared factors
+    may remain provenance-only.
 
-def get_branch_categories(attack_tree: dict) -> set[str]:
-    """Get the set of branch categories used in the tree."""
-    branches = attack_tree.get("branches", [])
-    categories: set[str] = set()
-    for branch in branches:
-        cat = branch.get("category", "")
-        if cat in BRANCH_CATEGORIES:
-            categories.add(cat)
-    return categories
-
-
-def validate_tree_branch_coverage(attack_tree: dict) -> ValidationResult:
-    """Validate that the attack tree uses at least 2 of 3 branch categories.
-
-    Args:
-        attack_tree: The attack tree dict (YAML-serializable).
-
-    Returns:
-        A :class:`ValidationResult`.
+    The check is deliberately structural: it never treats an adversarial verb
+    as proof of access and never imports taxonomy mechanism text into the
+    allowed evidence set.
     """
-    count = count_branch_categories(attack_tree)
-    if count < 2:
-        return ValidationResult.failure(
-            [
-                f"Attack tree uses only {count} branch categor"
-                f"{'y' if count == 1 else 'ies'}, need at least 2."
-            ]
-        )
-    return ValidationResult.success()
+    if attack_tree.get("format") == AND_OR_TREE_FORMAT:
+        return _and_or_factor_evidence_coverage(attack_tree, scenario_spec)
+    factors = _selected_tree_factors(scenario_spec)
+    tree_text = _flatten_tree_to_text(attack_tree)
+    normalized_tree = _normalize_evidence_text(tree_text)
+    errors: list[str] = []
+    for factor in factors:
+        source_id = factor.source_id
+        if source_id in tree_text:
+            continue
+        evidence = _normalize_evidence_text(factor.description)
+        if evidence and evidence in normalized_tree:
+            continue
+        errors.append(_uncovered_factor_error(source_id))
+    errors.extend(_unsupported_reference_errors(tree_text, scenario_spec))
+    return ValidationResult(passed=not errors, errors=errors)
 
 
-def validate_gherkin_structure(gherkin: GherkinSpec | str) -> ValidationResult:
-    """Validate that Gherkin has should/but structure and PM references.
+def _uncovered_factor_error(source_id: str) -> str:
+    return (
+        f"Attack tree does not cover declared causal factor {source_id} "
+        "with its declared evidence."
+    )
 
-    Accepts either a structured :class:`GherkinSpec` or a raw Gherkin
-    string (for backward compatibility).
 
-    When given a :class:`GherkinSpec`, validates the structured fields:
-    - ``given`` is non-empty and references process model states (PM-*).
-    - ``then_expected`` is non-empty and contains a "should" step.
-    - ``then_actual`` is non-empty and contains a "but" step.
+def _unsupported_reference_errors(
+    tree_text: str, scenario_spec: ScenarioSpec
+) -> list[str]:
+    allowed_refs = _allowed_tree_evidence_refs(scenario_spec)
+    return [
+        f"Attack tree references unsupported causal bridge {reference}; "
+        "only selected-path and declared-factor evidence is allowed."
+        for reference in sorted(_structural_tree_references(tree_text))
+        if reference not in allowed_refs
+    ]
 
-    When given a ``str``, validates the text for:
-    - Contains a `Then ... should ...` line.
-    - Contains a `But` line.
-    - Given steps reference process model states (PM-* IDs or descriptions).
 
-    Args:
-        gherkin: The Gherkin spec (structured or raw text) to validate.
+def _and_or_factor_evidence_coverage(
+    attack_tree: dict, scenario_spec: ScenarioSpec
+) -> ValidationResult:
+    """Apply the factor rule to an AND/OR tree's own weak-point nodes.
 
-    Returns:
-        A :class:`ValidationResult`.
+    The first declared factor must be a weak point of this scenario's AND,
+    by its exact source ID or by its complete normalized evidence phrase.
+    Text anywhere else in the tree does not count. Reference nodes name
+    other scenarios, whose own trees answer for their text, so the
+    structural-reference scan leaves them out.
     """
-    if isinstance(gherkin, GherkinSpec):
-        return _validate_gherkin_spec(gherkin)
-    return _validate_gherkin_text(gherkin)
-
-
-_PM_ID_RE = re.compile(r"PM-\d+-\d+")
-
-
-def _validate_gherkin_spec(spec: GherkinSpec) -> ValidationResult:
-    """Validate a structured :class:`GherkinSpec`."""
+    root = attack_tree.get("root")
+    nodes = list(_walk_tree_nodes(root)) if isinstance(root, dict) else []
+    own = next(
+        (
+            node
+            for node in nodes
+            if node.get("this_scenario") is True
+            and node.get("scenario_id") == scenario_spec.scenario_id
+        ),
+        None,
+    )
+    weak_points = [
+        node
+        for node in (_walk_tree_nodes(own) if own is not None else ())
+        if node.get("category") == "weak_point"
+    ]
     errors: list[str] = []
-    errors.extend(_check_then_expected(spec.then_expected))
-    errors.extend(_check_then_actual(spec.then_actual))
-    errors.extend(_check_given_pm_refs(spec.given))
-    return ValidationResult(passed=len(errors) == 0, errors=errors)
+    for factor in _selected_tree_factors(scenario_spec):
+        evidence = _normalize_evidence_text(factor.description)
+        if any(
+            node.get("source_id") == factor.source_id
+            or (
+                evidence
+                and evidence in _normalize_evidence_text(str(node.get("label", "")))
+            )
+            for node in weak_points
+        ):
+            continue
+        errors.append(_uncovered_factor_error(factor.source_id))
+    scanned = {key: value for key, value in attack_tree.items() if key != "root"}
+    scanned["nodes"] = [
+        {key: value for key, value in node.items() if key != "children"}
+        for node in nodes
+        if node.get("type") != "reference"
+    ]
+    errors.extend(
+        _unsupported_reference_errors(_flatten_tree_to_text(scanned), scenario_spec)
+    )
+    return ValidationResult(passed=not errors, errors=errors)
 
 
-def _check_then_expected(steps: list[str]) -> list[str]:
-    """Validate that then_expected has a 'should' clause."""
-    if not steps:
-        return [
-            "Gherkin missing a 'Then ... should ...' step (then_expected is empty)."
-        ]
-    if not any("should" in step.lower() for step in steps):
-        return ["Gherkin then_expected missing a 'should' clause."]
-    return []
+def _walk_tree_nodes(node: dict):
+    """Yield an AND/OR tree node and every node below it, depth first."""
+    yield node
+    children = node.get("children")
+    if isinstance(children, list):
+        for child in children:
+            if isinstance(child, dict):
+                yield from _walk_tree_nodes(child)
 
 
-def _check_then_actual(steps: list[str]) -> list[str]:
-    """Validate that then_actual has a 'But' clause."""
-    if not steps:
-        return ["Gherkin missing a 'But' step (then_actual is empty)."]
-    if not any(step.lower().startswith("but") for step in steps):
-        return ["Gherkin then_actual missing a 'But' clause."]
-    return []
+_AND_OR_NODE_TYPES = {"goal", "operator", "condition", "action", "reference"}
+_AND_OR_PARENT_TYPES = {"goal", "operator"}
 
 
-def _check_given_pm_refs(steps: list[str]) -> list[str]:
-    """Validate that given steps reference process model states (PM-*)."""
-    if not steps or not any(_PM_ID_RE.search(step) for step in steps):
-        return ["Gherkin Given steps do not reference a process model state (PM-*)."]
-    return []
+def validate_and_or_tree_structure(
+    attack_tree: dict, scenario_id: str
+) -> ValidationResult:
+    """Check an AND/OR attack tree's shape; a flat tree passes untouched.
 
-
-def _validate_gherkin_text(gherkin_text: str) -> ValidationResult:
-    """Validate raw Gherkin text for should/but structure and PM references."""
+    The root is a goal; node ids are unique and start with ``AT-``; an
+    operator is AND or OR and has a child; ``ordered`` appears only on an
+    AND; only goal and operator nodes carry ``children``; a reference names
+    a scenario other than this one; exactly one node is this scenario.
+    """
+    if attack_tree.get("format") != AND_OR_TREE_FORMAT:
+        return ValidationResult.success()
     errors: list[str] = []
-    text_lower = gherkin_text.lower()
-
-    has_then_should = bool(re.search(r"then.*should", text_lower))
-    if not has_then_should:
-        errors.append("Gherkin missing a 'Then ... should ...' line.")
-
-    has_but = bool(re.search(r"^\s*but\s", gherkin_text, re.IGNORECASE | re.MULTILINE))
-    if not has_but:
-        errors.append("Gherkin missing a 'But' line.")
-
-    has_pm_ref = bool(re.search(r"PM-\d+-\d+", gherkin_text))
-    if not has_pm_ref:
+    if attack_tree.get("relation") != "and-or":
+        errors.append("AND/OR attack tree must declare relation and-or.")
+    root = attack_tree.get("root")
+    if not isinstance(root, dict):
+        errors.append("AND/OR attack tree root must be a node mapping.")
+        return ValidationResult(passed=False, errors=errors)
+    if root.get("type") != "goal":
+        errors.append("AND/OR attack tree root must be a goal node.")
+    seen: set[str] = set()
+    own = 0
+    for node in _walk_tree_nodes(root):
+        errors.extend(_and_or_node_errors(node, scenario_id, seen))
+        if node.get("this_scenario") is True:
+            own += 1
+            if node.get("scenario_id") != scenario_id:
+                errors.append(
+                    f"AND/OR attack tree node {node.get('node_id')} marks "
+                    f"{node.get('scenario_id')} as this scenario, not {scenario_id}."
+                )
+    if own != 1:
         errors.append(
-            "Gherkin Given steps do not reference a process model state (PM-*)."
+            f"AND/OR attack tree must mark exactly one node as this scenario; "
+            f"found {own}."
         )
+    return ValidationResult(passed=not errors, errors=errors)
 
-    return ValidationResult(passed=len(errors) == 0, errors=errors)
+
+def _and_or_node_errors(node: dict, scenario_id: str, seen: set[str]) -> list[str]:
+    node_id = node.get("node_id")
+    name = node_id if isinstance(node_id, str) else repr(node_id)
+    errors: list[str] = []
+    if not isinstance(node_id, str) or not node_id.startswith("AT-"):
+        errors.append(f"AND/OR attack tree node {name} needs an AT- node_id.")
+    elif node_id in seen:
+        errors.append(f"AND/OR attack tree node id {node_id} is not unique.")
+    else:
+        seen.add(node_id)
+    node_type = node.get("type")
+    if node_type not in _AND_OR_NODE_TYPES:
+        errors.append(f"AND/OR attack tree node {name} has unknown type {node_type}.")
+    children = node.get("children")
+    if node_type in _AND_OR_PARENT_TYPES:
+        if not isinstance(children, list) or not children:
+            errors.append(f"AND/OR attack tree node {name} needs at least one child.")
+    elif "children" in node:
+        errors.append(f"AND/OR attack tree leaf {name} must not carry children.")
+    operator = node.get("operator")
+    if node_type == "operator":
+        if operator not in ("AND", "OR"):
+            errors.append(f"AND/OR attack tree operator {name} must be AND or OR.")
+    elif "operator" in node:
+        errors.append(f"AND/OR attack tree node {name} is not an operator.")
+    if "ordered" in node and (operator != "AND" or node["ordered"] is not True):
+        errors.append(
+            f"AND/OR attack tree node {name} may carry ordered: true only on an AND."
+        )
+    if node_type == "reference":
+        target = node.get("scenario_id")
+        if not isinstance(target, str) or not target:
+            errors.append(f"AND/OR attack tree reference {name} names no scenario.")
+        elif target == scenario_id:
+            errors.append(f"AND/OR attack tree reference {name} names this scenario.")
+    return errors
+
+
+def _selected_tree_factors(scenario_spec: ScenarioSpec) -> tuple[object, ...]:
+    """Return the first declared factor, leaving provenance-only factors out."""
+    return tuple(scenario_spec.causal_factors[:1])
+
+
+def _normalize_evidence_text(value: str) -> str:
+    """Normalize prose enough for exact phrase evidence matching."""
+    return " ".join(re.findall(r"[a-z0-9]+", value.lower().replace("-", " ")))
+
+
+def _structural_tree_references(tree_text: str) -> set[str]:
+    """Return all closed structural IDs mentioned by one tree."""
+    return {
+        match.group(0)
+        for pattern, _label in _TREE_ID_SPECS
+        for match in re.finditer(pattern, tree_text)
+    }
+
+
+def _allowed_tree_evidence_refs(scenario_spec: ScenarioSpec) -> set[str]:
+    """Return exact references the selected scenario tree may explain."""
+    allowed = {factor.source_id for factor in scenario_spec.causal_factors}
+    allowed.add(scenario_spec.target_control_action)
+    allowed.update(defender_tree_sources(scenario_spec.defender_bdi))
+    context = scenario_spec.scenario_context
+    if context is None:
+        return allowed
+    path = context.target_control_path
+    allowed.update(context_tree_sources(context))
+    allowed.update({path.control_action.action_id, path.controller.element_id})
+    return allowed
 
 
 # Regex patterns for Loss and Hazard ID extraction
@@ -264,7 +364,7 @@ _HAZARD_ID_RE = re.compile(r"H-\d+")
 
 def validate_loss_hazard_id_references(
     gherkin: GherkinSpec | str,
-    loss_analysis: LossAnalysis,
+    loss_analysis: LossView,
 ) -> ValidationResult:
     """Check that all L-* and H-* references in Gherkin are valid.
 
@@ -315,98 +415,15 @@ def _find_hallucinated_ids(
     return errors
 
 
-def validate_attack_tree_root_label(
-    attack_tree: dict,
-    ica_type: str,
-    ca_id: str,
-) -> ValidationResult:
-    """Check that attack tree root matches the expected format.
-
-    Expected root label: ``f"Induce ICA {ica_type} on {ca_id}"``.
-
-    The check is case-insensitive on "Induce ICA" but exact on the
-    ICA type enum value and the CA ID.
-
-    Args:
-        attack_tree: The attack tree dict with a ``root`` key.
-        ica_type: The expected UCAType value (e.g. ``NOT_PROVIDED``).
-        ca_id: The expected control action ID (e.g. ``CA-1-1``).
-
-    Returns:
-        A :class:`ValidationResult`.
-    """
-    root = _extract_root(attack_tree)
-    expected = f"Induce ICA {ica_type} on {ca_id}"
-
-    if not root or not root.strip():
-        return ValidationResult.failure(
-            [f"Attack tree root is empty; expected '{expected}'."]
-        )
-
-    # Case-insensitive on "Induce ICA", exact on type and CA
-    root_lower = root.lower().strip()
-    prefix = "induce ica "
-    if not root_lower.startswith(prefix):
-        return ValidationResult.failure(
-            [
-                f"Attack tree root '{root}' does not start with 'Induce ICA'; "
-                f"expected '{expected}'."
-            ]
-        )
-
-    remainder = root.strip()[len("Induce ICA ") :]
-    expected_suffix = f"{ica_type} on {ca_id}"
-    if remainder != expected_suffix:
-        return ValidationResult.failure(
-            [
-                f"Attack tree root '{root}' does not match expected '{expected}' "
-                f"(ICA type or CA ID mismatch)."
-            ]
-        )
-
-    return ValidationResult.success()
-
-
-def _extract_root(attack_tree: dict | object) -> str:
-    """Safely extract the root label from *attack_tree*."""
-    if isinstance(attack_tree, dict):
-        return attack_tree.get("root", "")
-    return ""
-
-
-def validate_tree_id_references(
-    attack_tree: dict,
-    control_structure: ControlStructure,
-) -> ValidationResult:
-    """Validate that attack tree branch references to IDs are valid.
-
-    Checks that any PM-*, FB-*, CA-*, RESP-* IDs mentioned in the tree
-    exist in the control structure.
-
-    Args:
-        attack_tree: The attack tree dict.
-        control_structure: The control structure.
-
-    Returns:
-        A :class:`ValidationResult`.
-    """
-    valid_ids = collect_valid_tree_ids(control_structure)
-    tree_text = _flatten_tree_to_text(attack_tree)
-
-    errors: list[str] = []
-    for pattern, label in _TREE_ID_SPECS:
-        errors.extend(_find_invalid_ids(tree_text, pattern, valid_ids[label], label))
-
-    return ValidationResult(passed=len(errors) == 0, errors=errors)
-
-
-def collect_valid_tree_ids(cs: ControlStructure) -> dict[str, set[str]]:
-    """Collect all valid PM, FB, CA, and RESP IDs from the control structure."""
+def collect_valid_tree_ids(cs: ControlView) -> dict[str, set[str]]:
+    """Collect all valid structural IDs from the control structure."""
     return {
         "PM": _flatten_nested_ids(cs.responsibilities, "process_model_parts", "pm_id"),
         "FB": _flatten_nested_ids(cs.responsibilities, "feedback_channels", "fb_id"),
         "CA": _flatten_nested_ids(cs.responsibilities, "control_actions", "ca_id"),
         "RESP": {r.resp_id for r in cs.responsibilities},
+        "CL": {item.link_id for item in cs.coordination_links},
+        "CM": {item.coordination_mechanism.cm_id for item in cs.coordination_links},
     }
 
 
@@ -425,21 +442,6 @@ def _flatten_nested_ids(
     }
 
 
-def _find_invalid_ids(
-    tree_text: str,
-    pattern: str,
-    valid_ids: set[str],
-    label: str,
-) -> list[str]:
-    """Find IDs matching *pattern* in *tree_text* that are not in *valid_ids*."""
-    errors: list[str] = []
-    for match in re.finditer(pattern, tree_text):
-        id_val = match.group()
-        if id_val not in valid_ids:
-            errors.append(f"Attack tree references non-existent {label} '{id_val}'.")
-    return errors
-
-
 def _flatten_tree_to_text(attack_tree: dict) -> str:
     """Flatten an attack tree dict to a single text string for ID scanning."""
     return json.dumps(attack_tree, default=str)
@@ -447,9 +449,9 @@ def _flatten_tree_to_text(attack_tree: dict) -> str:
 
 def validate_traceability(
     scenarios: list[ScenarioEnvelope],
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
 ) -> list[TraceabilityError]:
     """Validate end-to-end provenance chains for all scenarios.
 
@@ -458,16 +460,14 @@ def validate_traceability(
 
     Args:
         scenarios: List of scenario envelopes.
-        enriched_threat_set: The enriched threat set.
+        candidates: The realised candidates.
         control_structure: The control structure.
         loss_analysis: The loss analysis.
 
     Returns:
         A list of :class:`TraceabilityError` for broken links.
     """
-    lookups = _build_traceability_lookups(
-        enriched_threat_set, control_structure, loss_analysis
-    )
+    lookups = _build_traceability_lookups(candidates, control_structure, loss_analysis)
 
     errors: list[TraceabilityError] = []
     for scenario in scenarios:
@@ -483,13 +483,16 @@ class _TraceabilityLookups:
     constraint_ids: set[str]
     resp_ids: set[str]
     all_ca_ids: set[str]
-    threat_by_ica_id: dict[str, StructuralThreat]
+    coordination_link_ids: set[str]
+    coordination_mechanism_ids: set[str]
+    coordination_mechanism_by_link: dict[str, str]
+    threat_by_ica_id: dict[str, CandidateInput]
 
 
 def _build_traceability_lookups(
-    enriched_threat_set: EnrichedThreatSet,
-    control_structure: ControlStructure,
-    loss_analysis: LossAnalysis,
+    candidates: Sequence[CandidateInput],
+    control_structure: ControlView,
+    loss_analysis: LossView,
 ) -> _TraceabilityLookups:
     """Build lookup maps for traceability validation."""
     cs_ids = collect_valid_tree_ids(control_structure)
@@ -498,9 +501,13 @@ def _build_traceability_lookups(
         constraint_ids={sc.constraint_id for sc in loss_analysis.security_constraints},
         resp_ids=cs_ids["RESP"],
         all_ca_ids=cs_ids["CA"],
-        threat_by_ica_id={
-            t.ica_id: t for t in enriched_threat_set.structural_threats if t.ica_id
+        coordination_link_ids=cs_ids["CL"],
+        coordination_mechanism_ids=cs_ids["CM"],
+        coordination_mechanism_by_link={
+            item.link_id: item.coordination_mechanism.cm_id
+            for item in control_structure.coordination_links
         },
+        threat_by_ica_id={t.ica_id: t for t in candidates if t.ica_id},
     )
 
 
@@ -550,32 +557,72 @@ def _check_scenario_links(
             )
         )
 
-    if spec.target_controller not in lookups.resp_ids:
-        errors.append(
-            TraceabilityError(
-                scenario_id=sid,
-                broken_link="responsibility",
-                expected=f"valid RESP ID from {sorted(lookups.resp_ids)}",
-                actual=spec.target_controller,
+    if spec.target_controller.startswith("CL-"):
+        if spec.target_controller not in lookups.coordination_link_ids:
+            errors.append(
+                TraceabilityError(
+                    scenario_id=sid,
+                    broken_link="coordination_link",
+                    expected=(
+                        f"valid CL ID from {sorted(lookups.coordination_link_ids)}"
+                    ),
+                    actual=spec.target_controller,
+                )
             )
-        )
+        if spec.target_control_action not in lookups.coordination_mechanism_ids:
+            errors.append(
+                TraceabilityError(
+                    scenario_id=sid,
+                    broken_link="coordination_mechanism",
+                    expected=(
+                        f"valid CM ID from {sorted(lookups.coordination_mechanism_ids)}"
+                    ),
+                    actual=spec.target_control_action,
+                )
+            )
+        elif (
+            lookups.coordination_mechanism_by_link.get(spec.target_controller)
+            != spec.target_control_action
+        ):
+            errors.append(
+                TraceabilityError(
+                    scenario_id=sid,
+                    broken_link="coordination_mechanism",
+                    expected=(
+                        "mechanism paired with "
+                        f"{spec.target_controller}: "
+                        f"{lookups.coordination_mechanism_by_link.get(spec.target_controller)}"
+                    ),
+                    actual=spec.target_control_action,
+                )
+            )
+    else:
+        if spec.target_controller not in lookups.resp_ids:
+            errors.append(
+                TraceabilityError(
+                    scenario_id=sid,
+                    broken_link="responsibility",
+                    expected=f"valid RESP ID from {sorted(lookups.resp_ids)}",
+                    actual=spec.target_controller,
+                )
+            )
 
-    if spec.target_control_action not in lookups.all_ca_ids:
-        errors.append(
-            TraceabilityError(
-                scenario_id=sid,
-                broken_link="control_action",
-                expected=f"valid CA ID from {sorted(lookups.all_ca_ids)}",
-                actual=spec.target_control_action,
+        if spec.target_control_action not in lookups.all_ca_ids:
+            errors.append(
+                TraceabilityError(
+                    scenario_id=sid,
+                    broken_link="control_action",
+                    expected=f"valid CA ID from {sorted(lookups.all_ca_ids)}",
+                    actual=spec.target_control_action,
+                )
             )
-        )
 
     return errors
 
 
 def _check_hazard_and_constraint_links(
     sid: str,
-    threat: StructuralThreat,
+    threat: CandidateInput,
     lookups: _TraceabilityLookups,
 ) -> list[TraceabilityError]:
     """Check hazard and constraint links for a scenario's threat."""
@@ -604,111 +651,3 @@ def _check_hazard_and_constraint_links(
             )
 
     return errors
-
-
-def detect_orphan_elements(
-    control_structure: ControlStructure,
-    enriched_threat_set: EnrichedThreatSet,
-) -> list[str]:
-    """Detect control structure elements not referenced by any ICA.
-
-    An element is orphaned if no structural threat references it.
-
-    Args:
-        control_structure: The control structure.
-        enriched_threat_set: The enriched threat set.
-
-    Returns:
-        A list of orphan element IDs.
-    """
-    referenced = _collect_referenced_ids(enriched_threat_set.structural_threats)
-    return _find_orphan_elements(control_structure, referenced)
-
-
-def _collect_referenced_ids(
-    threats: list[StructuralThreat],
-) -> tuple[set[str], set[str], set[str]]:
-    """Collect PM, CA, and RESP IDs referenced by any threat.
-
-    Returns:
-        A tuple of (referenced_pms, referenced_cas, referenced_resps).
-    """
-    referenced_pms: set[str] = set()
-    referenced_cas: set[str] = set()
-    referenced_resps: set[str] = set()
-
-    for threat in threats:
-        slot_parts = threat.ica_slot_id.split(":")
-        if len(slot_parts) >= 2:
-            referenced_resps.add(slot_parts[0])
-            referenced_cas.add(slot_parts[1])
-
-        for pm_match in re.finditer(
-            r"PM-\d+-\d+", threat.ica_text + " " + threat.hazardous_context
-        ):
-            referenced_pms.add(pm_match.group())
-
-    return referenced_pms, referenced_cas, referenced_resps
-
-
-def _find_orphan_elements(
-    control_structure: ControlStructure,
-    referenced: tuple[set[str], set[str], set[str]],
-) -> list[str]:
-    """Find control structure elements not in the referenced set."""
-    referenced_pms, referenced_cas, referenced_resps = referenced
-    orphans: list[str] = []
-    for resp in control_structure.responsibilities:
-        orphans.extend(
-            _find_orphans_in_resp(
-                resp, referenced_pms, referenced_cas, referenced_resps
-            )
-        )
-    return orphans
-
-
-def _find_orphans_in_resp(
-    resp: Responsibility,
-    ref_pms: set[str],
-    ref_cas: set[str],
-    ref_resps: set[str],
-) -> list[str]:
-    """Find orphaned elements within a single responsibility."""
-    orphans: list[str] = []
-    if resp.resp_id not in ref_resps:
-        orphans.append(resp.resp_id)
-    orphans.extend(
-        pm.pm_id for pm in resp.process_model_parts if pm.pm_id not in ref_pms
-    )
-    orphans.extend(ca.ca_id for ca in resp.control_actions if ca.ca_id not in ref_cas)
-    return orphans
-
-
-def detect_orphan_icas(
-    enriched_threat_set: EnrichedThreatSet,
-    scenarios: list[ScenarioEnvelope],
-) -> list[str]:
-    """Detect ICAs not concretized into scenarios.
-
-    Args:
-        enriched_threat_set: The enriched threat set.
-        scenarios: The produced scenario envelopes.
-
-    Returns:
-        A list of orphan ICA IDs.
-    """
-    scenario_ica_ids = {
-        s.scenario_spec.threat_source.ica_id
-        for s in scenarios
-        if s.scenario_spec.threat_source.ica_id
-    }
-    orphans: list[str] = []
-    for threat in enriched_threat_set.structural_threats:
-        if threat.ica_id and threat.ica_id not in scenario_ica_ids:
-            orphans.append(threat.ica_id)
-    return orphans
-
-
-# mutate4py-manifest-begin
-# {"version":1,"tested_at":"2026-08-10T14:21:32Z","module_hash":"1459b14730648e4ebd546d26c3ac30889802875c1a9fbf94b4a3747a4b8f8077","functions":[{"id":"func/ValidationResult.success","name":"success","line":61,"end_line":62,"hash":"3a36210a7ab40b638ac1787bb2c2864d7845ea1067e8099a266579c7b582c851"},{"id":"func/ValidationResult.failure","name":"failure","line":65,"end_line":66,"hash":"60f505ac55cbbc1d676a483041caddcdf4a657855220434e64db790a50aed783"},{"id":"func/validate_bdi_grounding","name":"validate_bdi_grounding","line":79,"end_line":104,"hash":"19036765170d7a3d63df49fea53d24a5af5b02c7a7392f55e90c899b70acf6d7"},{"id":"func/validate_vulnerability_completeness","name":"validate_vulnerability_completeness","line":107,"end_line":125,"hash":"1007fba41561cfa487c5264983bfeaf9b92b834551517441610b5056f38c8dea"},{"id":"func/count_branch_categories","name":"count_branch_categories","line":128,"end_line":130,"hash":"ad647c02ff326df1e0c45a363a224a23262d5a27825f7a790d0df836c05ece5b"},{"id":"func/get_branch_categories","name":"get_branch_categories","line":133,"end_line":141,"hash":"5814967ed8907a71023845a8d1295e50e48a83ac679c95a7c831f7ca919cef6b"},{"id":"func/validate_tree_branch_coverage","name":"validate_tree_branch_coverage","line":144,"end_line":159,"hash":"4f98b4fa74974afa6d46ef999d2896bee00594490f40157deaf75b8ed126203c"},{"id":"func/validate_gherkin_structure","name":"validate_gherkin_structure","line":162,"end_line":186,"hash":"f4a3d2f9893ce942f6e3dfbfc650763d43c26426cbd9c595c8c72a3f110153c2"},{"id":"func/_validate_gherkin_spec","name":"_validate_gherkin_spec","line":192,"end_line":198,"hash":"398e9168e9ad4349c1db27317f8d6b6e22347b949967d5aa558644313fe8f9bf"},{"id":"func/_check_then_expected","name":"_check_then_expected","line":201,"end_line":207,"hash":"d436c1f9f0fb2350bbf742aa91417c02cb015167826d21ca8f953126ad936a31"},{"id":"func/_check_then_actual","name":"_check_then_actual","line":210,"end_line":216,"hash":"436d764af35d227cade2b548bc3a13443366fec541cdcd549936edc85b855f47"},{"id":"func/_check_given_pm_refs","name":"_check_given_pm_refs","line":219,"end_line":225,"hash":"26758312520940d2b363211bacfe229a7ad04c2943b0b61f8d4461f24582b075"},{"id":"func/_validate_gherkin_text","name":"_validate_gherkin_text","line":228,"end_line":247,"hash":"4fbdebc838e8fdc42cb1c7147c8079b9b8fe6d836db375a4a8cb55b3e1fa8cab"},{"id":"func/validate_loss_hazard_id_references","name":"validate_loss_hazard_id_references","line":255,"end_line":288,"hash":"687ce2eada1c847fc972fb779adec639ca4ac22b85315841ddd0ab5c5438e85a"},{"id":"func/_find_hallucinated_ids","name":"_find_hallucinated_ids","line":291,"end_line":303,"hash":"bba7e26b375636aced77d3b7be96af00a8ab2fc81d7c4dd22bfd0e31e664c1db"},{"id":"func/validate_attack_tree_root_label","name":"validate_attack_tree_root_label","line":306,"end_line":351,"hash":"b6810cfbe66f0c61e7860cfae608bc7b7423d840171b085134aa0159c676088a"},{"id":"func/_extract_root","name":"_extract_root","line":354,"end_line":358,"hash":"7b09cbea173509a819b558e71dea5f6ce4de8f9a8a9def18bcf9da1b8cfb4b21"},{"id":"func/validate_tree_id_references","name":"validate_tree_id_references","line":360,"end_line":383,"hash":"ebcd44a47e295f9a9a91102fbc47d9826b33ab553aa85fcbd4a56460e72f464c"},{"id":"func/collect_valid_tree_ids","name":"collect_valid_tree_ids","line":386,"end_line":393,"hash":"c47456ace92e1e6dccb0446300c705ae1a4534b28c0f96070070c2d404bcfd6a"},{"id":"func/_flatten_nested_ids","name":"_flatten_nested_ids","line":396,"end_line":410,"hash":"0db7827f3a6ff4a5d806cda897b17b57ee42b65724b33ba2d6cd85a6f4a16a6c"},{"id":"func/_find_invalid_ids","name":"_find_invalid_ids","line":413,"end_line":425,"hash":"bfe8f2662e0382d2f34e1443be856e7bf8ece1b50ef0db0ad94c6d9bb2ac03ca"},{"id":"func/_flatten_tree_to_text","name":"_flatten_tree_to_text","line":428,"end_line":430,"hash":"1dad91db161fa6d2d88c90494e16b924113f9da3518088e3fd0e7abe6cba828f"},{"id":"func/validate_traceability","name":"validate_traceability","line":433,"end_line":464,"hash":"76c05ee9095e81cf02b066a9d46eb9284e5e14ed2f06d072f1fa1a4a3667331a"},{"id":"func/_build_traceability_lookups","name":"_build_traceability_lookups","line":478,"end_line":495,"hash":"22eb64e4511295ef533581b0497057b488f770cf2e1c933fca03e57124dcc57a"},{"id":"func/_validate_single_scenario_traceability","name":"_validate_single_scenario_traceability","line":498,"end_line":520,"hash":"bfe6845fba17982e8134eb3754b464320a30972cacf2b0605ce75f828edb8b25"},{"id":"func/_check_scenario_links","name":"_check_scenario_links","line":523,"end_line":556,"hash":"2ec1f695c39932d4b1786511eb1365a9831e6e79134e89b47e27bb46e01b9cd1"},{"id":"func/_check_hazard_and_constraint_links","name":"_check_hazard_and_constraint_links","line":559,"end_line":585,"hash":"79671e032e7cb2a178a7527424d3b04d54085cca49d4881b9e89bea7c5b5bfd7"},{"id":"func/detect_orphan_elements","name":"detect_orphan_elements","line":588,"end_line":604,"hash":"dfa990f8c9ce8ab74e9a0eed95702454409aef6b1a672053b4393cd179a0a920"},{"id":"func/_collect_referenced_ids","name":"_collect_referenced_ids","line":607,"end_line":630,"hash":"01b368e8e43e1007d906556a26b01deb6b35938b2757ac92f376b8e0040641b8"},{"id":"func/_find_orphan_elements","name":"_find_orphan_elements","line":633,"end_line":644,"hash":"f0559e49a7893e2c5c86f03b9ad32223d59143a33580ed883993c8a842aa872a"},{"id":"func/_find_orphans_in_resp","name":"_find_orphans_in_resp","line":647,"end_line":665,"hash":"8fe01464546569fb46383d39a7315314090c8dee4a48f7e3352f32b61f4c13bd"},{"id":"func/detect_orphan_icas","name":"detect_orphan_icas","line":668,"end_line":690,"hash":"bd47a7852159d5e33d72771d4c134aba2618878ddaa9f387d092aba575946245"}]}
-# mutate4py-manifest-end

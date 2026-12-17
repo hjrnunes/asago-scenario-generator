@@ -8,77 +8,157 @@ pipeline.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-DEFAULT_REQUEST_TIMEOUT_SECONDS: float = 300.0
+DEFAULT_REQUEST_TIMEOUT_SECONDS: float = 600.0
 
 REQUIRED_FIELDS: tuple[str, ...] = ("base_url", "model", "api_key")
 OPTIONAL_FIELDS: tuple[str, ...] = (
+    "context_window",
+    "safety_margin",
     "max_completion_tokens",
     "temperature",
     "top_p",
     "top_k",
+    "repetition_penalty",
+    "seed",
     "headers",
+    "enable_thinking",
     "use_guided_decoding",
     "timeout",
+    "reasoning_effort",
+    "service_tier",
+    "service_tier_fallback",
+    "sampling_controls",
+    "strict_json_schema",
+    "json_schema_strict",
 )
+_ALLOWED_FIELDS: frozenset[str] = frozenset((*REQUIRED_FIELDS, *OPTIONAL_FIELDS))
 
 
-def _load_raw_profiles(path: Path) -> dict[str, Any]:
-    """Load and return the raw YAML profiles mapping.
+class ProfileFieldError(ValueError):
+    """A profile field is unknown, missing or invalid; ``field`` names it.
 
-    Raises:
-        FileNotFoundError: If *path* does not exist.
+    The message never holds the offending value, which can be a credential.
     """
-    if not path.exists():
-        raise FileNotFoundError(f"Model profiles file not found: {path}")
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+    def __init__(self, message: str, *, field: str) -> None:
+        super().__init__(message)
+        self.field = field
 
 
-def _resolve_profile_dict(raw: Any, profile_name: str, path: Path) -> dict[str, Any]:
-    """Return the profile dict for *profile_name* from the raw YAML.
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
-    Raises:
-        KeyError: If *profile_name* is not found.
-        ValueError: If the profile entry is not a mapping.
+
+def _is_bool(value: Any) -> bool:
+    return isinstance(value, bool)
+
+
+def _is_false(value: Any) -> bool:
+    return value is False
+
+
+def _is_headers(value: Any) -> bool:
+    return isinstance(value, dict) and all(
+        _is_text(name) and isinstance(item, str) for name, item in value.items()
+    )
+
+
+def _integer(minimum: int) -> Callable[[Any], bool]:
+    def check(value: Any) -> bool:
+        return (
+            isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+        )
+
+    return check
+
+
+def _number(
+    *, minimum: float = 0.0, maximum: float | None = None, exclusive: bool = False
+) -> Callable[[Any], bool]:
+    def check(value: Any) -> bool:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        if not math.isfinite(value):
+            return False
+        if value < minimum or (exclusive and value == minimum):
+            return False
+        return maximum is None or value <= maximum
+
+    return check
+
+
+# One validity rule per field, as in the model-profile contract's field table.
+_FIELD_RULES: dict[str, Callable[[Any], bool]] = {
+    "base_url": _is_text,
+    "model": _is_text,
+    "api_key": _is_text,
+    "context_window": _integer(1),
+    "safety_margin": _integer(0),
+    "max_completion_tokens": _integer(1),
+    "temperature": _number(),
+    "top_p": _number(maximum=1.0),
+    "top_k": _integer(1),
+    "repetition_penalty": _number(exclusive=True),
+    "seed": _integer(0),
+    "headers": _is_headers,
+    "enable_thinking": _is_bool,
+    "use_guided_decoding": _is_bool,
+    "timeout": _number(exclusive=True),
+    "reasoning_effort": _is_text,
+    "service_tier": _is_text,
+    "service_tier_fallback": _is_text,
+    "sampling_controls": _is_bool,
+    "strict_json_schema": _is_false,
+    "json_schema_strict": _is_bool,
+}
+
+
+def reasoning_completion_cap(
+    requested: int | None,
+    *,
+    profile_cap: int | None,
+    reasoning_effort: str | None,
+) -> int | None:
+    """Return the completion cap to send for one request.
+
+    Call sites size their caps for visible output. Reasoning models count hidden
+    reasoning tokens against the same cap, so a profile that sets
+    ``reasoning_effort`` raises every smaller call-site cap to its own
+    ``max_completion_tokens``. Other profiles keep the call-site cap.
     """
-    if not isinstance(raw, dict) or profile_name not in raw:
-        raise KeyError(f"Profile '{profile_name}' not found in {path}")
-    profile = raw[profile_name]
-    if not isinstance(profile, dict):
-        raise ValueError(f"Profile '{profile_name}' in {path} is not a mapping")
-    return profile
+    if reasoning_effort is None or profile_cap is None:
+        return requested
+    if requested is None:
+        return profile_cap
+    return max(requested, profile_cap)
 
 
-def _extract_required_fields(
-    profile: dict[str, Any], profile_name: str, path: Path
-) -> dict[str, Any]:
-    """Validate and return the required fields from *profile*.
-
-    Raises:
-        ValueError: If a required field is missing or empty.
-    """
-    result: dict[str, Any] = {}
+def _check_profile_fields(profile: dict[str, Any], profile_name: str) -> None:
+    unknown = sorted(str(key) for key in profile if key not in _ALLOWED_FIELDS)
+    if unknown:
+        raise ProfileFieldError(
+            f"Profile '{profile_name}' has unknown field(s): {', '.join(unknown)}",
+            field=unknown[0],
+        )
     for field in REQUIRED_FIELDS:
-        value = profile.get(field)
-        if value is None or (isinstance(value, str) and value == ""):
-            raise ValueError(
-                f"Profile '{profile_name}' is missing required field '{field}'"
+        if profile.get(field) in (None, ""):
+            raise ProfileFieldError(
+                f"Profile '{profile_name}' is missing required field '{field}'",
+                field=field,
             )
-        result[field] = value
-    return result
-
-
-def _extract_optional_fields(profile: dict[str, Any]) -> dict[str, Any]:
-    """Return optional fields that are present and non-None."""
-    return {
-        field: profile[field]
-        for field in OPTIONAL_FIELDS
-        if field in profile and profile[field] is not None
-    }
+    for field, rule in _FIELD_RULES.items():
+        value = profile.get(field)
+        if value is not None and not rule(value):
+            raise ProfileFieldError(
+                f"Profile '{profile_name}' has invalid field '{field}'", field=field
+            )
 
 
 def load_profile(profiles_path: Path | str, profile_name: str) -> dict[str, Any]:
@@ -90,22 +170,34 @@ def load_profile(profiles_path: Path | str, profile_name: str) -> dict[str, Any]
 
     Returns:
         A dict with keys ``base_url``, ``model``, ``api_key`` and any
-        optional fields present (``max_completion_tokens``, ``temperature``,
-        ``top_p``, ``top_k``, ``headers``, ``use_guided_decoding``, ``timeout``).
+        optional fields present (``context_window``, ``safety_margin``,
+        ``max_completion_tokens``, ``temperature``, ``top_p``, ``top_k``,
+        ``repetition_penalty``, ``seed``, ``headers``, ``enable_thinking``, ``use_guided_decoding``,
+        ``timeout``, ``reasoning_effort``, ``service_tier``,
+        ``service_tier_fallback``, ``sampling_controls``,
+        ``strict_json_schema``, and ``json_schema_strict``).
 
     Raises:
         FileNotFoundError: If the profiles file does not exist.
         KeyError: If *profile_name* is not found in the file.
-        ValueError: If a required field is missing or empty.
+        ProfileFieldError: A ``ValueError`` whose ``field`` names a field
+            outside the allow-list, a missing or empty required field, or a
+            value that breaks the field's rule in the ``model-profile``
+            contract. The message never holds the value.
+        ValueError: If the entry is not a mapping.
     """
     path = Path(profiles_path)
-    raw = _load_raw_profiles(path)
-    profile = _resolve_profile_dict(raw, profile_name, path)
-    return _extract_required_fields(
-        profile, profile_name, path
-    ) | _extract_optional_fields(profile)
-
-
-# mutate4py-manifest-begin
-# {"version":1,"tested_at":"2026-08-26T10:05:22Z","module_hash":"77c68b4638c64dc17302a7f89728f749bc3fc5c5ce77f7356479976c17453bea","source_sha256":"04f9b75fef7cf61b721a9d204eb6bcd1f9ca6e7a824048ffb74d0c605644c76e","functions":[{"id":"func/_load_raw_profiles","name":"_load_raw_profiles","line":28,"end_line":36,"hash":"ff714750fe0041b0b6da7ec349da7bcc14766d59655e4536d289e1c0d6fc4cf4"},{"id":"func/_resolve_profile_dict","name":"_resolve_profile_dict","line":39,"end_line":51,"hash":"7f8ef73c2f1b0a7c086027ef8d87c8269586c4b66cba2e02d3da9b1c4c1d4a17"},{"id":"func/_extract_required_fields","name":"_extract_required_fields","line":54,"end_line":70,"hash":"3e51e29750c3c8be2322681e723f58543c9864284fcc95c18939d14f783c4145"},{"id":"func/_extract_optional_fields","name":"_extract_optional_fields","line":73,"end_line":79,"hash":"31c602779e4937352a8689dd491214f609f749c699e6b2383fb53e3a1d897478"},{"id":"func/load_profile","name":"load_profile","line":82,"end_line":104,"hash":"f6fbbe78df01f13564ee12bc4cfd420fdb64a00f4e7fb24bca4f5e850dea2469"}]}
-# mutate4py-manifest-end
+    if not path.exists():
+        raise FileNotFoundError(f"Model profiles file not found: {path}")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or profile_name not in raw:
+        raise KeyError(f"Profile '{profile_name}' not found in {path}")
+    profile = raw[profile_name]
+    if not isinstance(profile, dict):
+        raise ValueError(f"Profile '{profile_name}' in {path} is not a mapping")
+    _check_profile_fields(profile, profile_name)
+    return {
+        field: profile[field]
+        for field in (*REQUIRED_FIELDS, *OPTIONAL_FIELDS)
+        if profile.get(field) is not None
+    }

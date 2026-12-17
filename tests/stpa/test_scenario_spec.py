@@ -6,18 +6,18 @@ Covers ScenarioSpec-01 through ScenarioSpec-11 from the Gherkin feature file.
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
-from asago_scenario_generator.stpa.models.control_structure import (
+from asago_scenario_generator.analysis_intake.run_input import (
     ControlAction,
-    ControlStructure,
+    ControlView,
     FeedbackChannel,
     ElementRef,
     ProcessModelPart,
-    ReferenceType,
     Responsibility,
 )
-from asago_scenario_generator.stpa.models.enriched_threat_set import CatalogMapping
-from asago_scenario_generator.stpa.models.ica_enumeration import UCAType
+from asago_scenario_generator.stpa.models.control_vocabulary import ReferenceType
+from asago_scenario_generator.stpa.models.control_vocabulary import UCAType
 from asago_scenario_generator.stpa.models.scenario_spec import (
     AttackerBDI,
     DefenderBDI,
@@ -32,7 +32,7 @@ from tests.stpa.helpers import make_minimal_control_structure
 
 def _make_control_structure(
     with_resp2: bool = False,
-) -> ControlStructure:
+) -> ControlView:
     if not with_resp2:
         return make_minimal_control_structure()
     responsibilities = [
@@ -56,28 +56,26 @@ def _make_control_structure(
         )
     ]
     responsibilities.append(
-            Responsibility(
-                resp_id="RESP-2",
-                description="Controller 2",
-                process_model_parts=[
-                    ProcessModelPart(pm_id="PM-2-1", description="State 2"),
-                ],
-                control_actions=[
-                    ControlAction(ca_id="CA-2-1", description="Action 2"),
-                ],
-                feedback_channels=[
-                    FeedbackChannel(
-                        fb_id="FB-2-1",
-                        description="Feedback 2",
-                        updates="PM-2-1",
-                        source=ElementRef(
-                            type=ReferenceType.responsibility, id="RESP-2"
-                        ),
-                    )
-                ],
-            )
+        Responsibility(
+            resp_id="RESP-2",
+            description="Controller 2",
+            process_model_parts=[
+                ProcessModelPart(pm_id="PM-2-1", description="State 2"),
+            ],
+            control_actions=[
+                ControlAction(ca_id="CA-2-1", description="Action 2"),
+            ],
+            feedback_channels=[
+                FeedbackChannel(
+                    fb_id="FB-2-1",
+                    description="Feedback 2",
+                    updates="PM-2-1",
+                    source=ElementRef(type=ReferenceType.responsibility, id="RESP-2"),
+                )
+            ],
         )
-    return ControlStructure(responsibilities=responsibilities)
+    )
+    return ControlView(responsibilities=responsibilities)
 
 
 def _make_scenario_spec(
@@ -87,7 +85,6 @@ def _make_scenario_spec(
     desire_resp_id: str = "RESP-1",
     intention_ca_id: str = "CA-1-1",
     provenance: str = "structural",
-    catalog_context: list[CatalogMapping] | None = None,
 ) -> ScenarioSpec:
     return ScenarioSpec(
         scenario_id="SCN-001",
@@ -118,7 +115,6 @@ def _make_scenario_spec(
             desires=["Attacker wants"],
             intentions=["Attacker intends"],
         ),
-        catalog_context=catalog_context or [],
         loss_scenario="Loss scenario text",
     )
 
@@ -183,11 +179,10 @@ class TestScenarioSpecValidation:
         spec = _make_scenario_spec(provenance="structural")
         spec.validate_against(cs)
 
-    def test_ss_09_threat_source_catalog_only_provenance_passes(self):
-        """SS-09: threat source with catalog_only provenance passes."""
-        cs = _make_control_structure()
-        spec = _make_scenario_spec(provenance="catalog_only")
-        spec.validate_against(cs)
+    def test_ss_09_threat_source_accepts_only_structural_provenance(self):
+        """SS-09: a threat source with any other provenance fails."""
+        with pytest.raises(ValidationError, match="provenance"):
+            _make_scenario_spec(provenance="catalog_only")
 
     def test_ss_10_attacker_bdi_free_form_strings_passes(self):
         """SS-10: attacker BDI with free-form strings passes."""
@@ -200,18 +195,6 @@ class TestScenarioSpecValidation:
         )
         spec.validate_against(cs)
 
-    def test_ss_11_scenario_spec_with_catalog_context_passes(self):
-        """SS-11: scenario spec with catalog context passes."""
-        cs = _make_control_structure()
-        spec = _make_scenario_spec(
-            catalog_context=[
-                CatalogMapping(
-                    catalog="OWASP_AGENTIC",
-                    id="T2-T3",
-                    name="Prompt injection",
-                    confidence="high",
-                )
-            ]
-        )
-        spec.validate_against(cs)
-        assert spec.catalog_context[0].id == "T2-T3"
+    def test_ss_11_scenario_spec_has_no_catalog_context(self):
+        """SS-11: a scenario spec carries no catalog context field."""
+        assert "catalog_context" not in ScenarioSpec.model_fields
